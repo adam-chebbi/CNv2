@@ -1,11 +1,12 @@
 import { todayIso } from './data/dateUtils';
-import React, { useState, useEffect, useCallback, useMemo, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { useCookieConsent } from './context/CookieConsentContext';
 import { getCookie, setCookie } from './lib/cookies';
-import { Sidebar } from './components/Sidebar';
 import { PosModule } from './pos/PosModule';
 import { useIdleLogout } from './hooks/useIdleLogout';
-import { Header } from './components/Header';
+import { AppHeader, BottomNav } from './nav/AppChrome';
+import { HomeLauncher, SectionLauncher } from './nav/Launcher';
+import { HOME_TAB, MENU_SECTIONS, screenTitle } from './nav/menuModel';
 import { HeroBanner } from './components/HeroBanner';
 import { MetricCards } from './components/MetricCards';
 import { AnalysisFilterBar } from './components/AnalysisFilterBar';
@@ -167,14 +168,29 @@ export default function App() {
   // constant (rather than removing the prop from every page) so the many existing
   // isDarkMode={isDarkMode} call sites throughout this file don't need to change.
   const isDarkMode = false;
-  const [pageTitle, setPageTitle] = useState('');
+  const pageTitle = screenTitle(activeTab, activeSubItem);
+  const go = (tab: string, sub = '') => {
+    setActiveTab(tab);
+    setActiveSubItem(sub);
+    document.getElementById('app-main-scroll-area')?.scrollTo({ top: 0 });
+  };
+  // A menu entry with several screens and none chosen yet shows its tiles (the Caisse sections
+  // included); a single-screen entry opens directly.
+  const sectionItem = (() => {
+    if (activeSubItem) return undefined;
+    const item = MENU_SECTIONS.flatMap((sec) => sec.items).find((i) => i.id === activeTab);
+    return item?.subItems?.length ? item : undefined;
+  })();
   // The Caisse always uses the full width: the sidebar collapses whatever its state elsewhere and
   // only reopens as an overlay (header button or Alt+M). Leaving the Caisse restores it.
   const { hasPermission: canAccess } = useAuth();
   const registerMode = activeTab === 'pos' && (activeSubItem === 'pos_register' || (!activeSubItem && canAccess('pos:sell')));
   // The full-screen Caisse asks for the menu (its ☰ button) or another screen (notifications).
   useEffect(() => {
-    const openMenu = () => setSidebarOpen(true);
+    const openMenu = () => {
+      setActiveTab(HOME_TAB);
+      setActiveSubItem('');
+    };
     const openPos = (e: Event) => {
       setActiveTab('pos');
       setActiveSubItem((e as CustomEvent<string>).detail ?? '');
@@ -223,6 +239,7 @@ export default function App() {
     'upgrade' | 'restock' | 'sales_returns' | 'purchase_returns' | 'products' | 'clients' | 'vendors' | null
   >(null);
   const { user, logout, hasPermission } = useAuth();
+  const landed = useRef(false);
   useIdleLogout(logout);
   const performedBy = user?.fullName ?? 'Utilisateur';
 
@@ -232,11 +249,16 @@ export default function App() {
   // (e.g. a stale bookmark from before their role was downgraded).
   // Service staff (waiter, cashier, cook…) without the dashboard open straight on their own screen.
   useEffect(() => {
-    if (activeTab === 'dashboard' && !hasPermission('dashboard:view') && ['pos:sell', 'floor:view', 'prep:kitchen', 'prep:bar', 'timeclock:self'].some(hasPermission)) {
-      setActiveTab('pos');
-      setActiveSubItem('');
+    if (landed.current || !user) return;
+    landed.current = true;
+    if (activeTab === 'dashboard' && !hasPermission('dashboard:view')) {
+      const hub = hasPermission('pos:sell') ? 'pos_register' : hasPermission('floor:view') ? 'pos_room' : hasPermission('prep:kitchen') || hasPermission('prep:bar') ? 'pos_prep' : null;
+      if (hub) {
+        setActiveTab('pos');
+        setActiveSubItem(hub);
+      }
     }
-  }, [activeTab, hasPermission, setActiveTab, setActiveSubItem]);
+  }, [activeTab, hasPermission, setActiveTab, setActiveSubItem, user]);
 
   useEffect(() => {
     if (activeTab === 'roles_permissions' && !hasPermission('roles:manage')) {
@@ -975,60 +997,15 @@ export default function App() {
   }
 
   return (
-    <div className={`h-screen overflow-hidden ${isDarkMode ? 'dark bg-[#151D2A] text-gray-100' : 'bg-white text-gray-800'}`}>
-      <div className="flex h-full">
-        {/* Sidebar — flush to the viewport edges, forms one side of the app shell */}
-        <Sidebar
-          isOpen={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          activeSubItem={activeSubItem}
-          setActiveSubItem={setActiveSubItem}
-          onUpgradeClick={() => setModalType('upgrade')}
-          isDarkMode={isDarkMode}
-          isCollapsed={isSidebarCollapsed}
-          onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-          drawerOnly={registerMode}
-          onActiveLabel={setPageTitle}
-        />
-
-        {/* Workspace gutter — reclaims the sidebar's width automatically (flex-1) when it
-            collapses; padded on desktop only (flush against the sidebar, inset on the other
-            3 sides), flush on mobile/tablet so small screens stay full-bleed. */}
-        <div className="flex-1 flex flex-col min-w-0 h-full lg:py-3 lg:pr-3">
-          {/* Framed main workspace panel: sidebar + this panel together read as one shell */}
-          <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#fcfcfc] dark:bg-[#151D2A] lg:rounded-2xl lg:shadow-md lg:border lg:border-gray-100 lg:dark:border-gray-800 overflow-hidden">
-            {/* Top Header */}
-            <Header
-              onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-              onRefresh={handleRefresh}
-              isRefreshing={isRefreshing}
-              isCollapsed={isSidebarCollapsed}
-              onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-              activeTab={activeTab}
-              onNavigate={(tab) => {
-                setActiveTab(tab);
-                if (tab !== 'sales') setActiveSubItem('');
-              }}
-              pageTitle={pageTitle}
-              drawerMode={registerMode}
-              onOpenPos={(subId) => {
-                setActiveTab('pos');
-                setActiveSubItem(subId);
-              }}
-            />
-
-            {/* Page Content Body — the only scrolling region, so the frame stays pinned.
-                overscroll-contain stops a scroll that hits the top/bottom edge here from
-                "chaining" to whatever's behind it (the locked document, see index.css) instead
-                of just stopping — the classic mobile bug where flinging past the end of a list
-                drags the whole page with it. custom-scrollbar gives it the same thin, themed
-                scrollbar the sidebar's nav already has (visible where the platform honors
-                ::-webkit-scrollbar styling, e.g. Android Chrome; iOS Safari always uses its own
-                system overlay indicator regardless of CSS — no way to override that). */}
-            <main id="app-main-scroll-area" className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar p-4 sm:p-6 lg:p-7 space-y-5 max-w-[1550px] w-full mx-auto">
-            {activeTab === 'notifications' ? (
+    <div className="h-[100dvh] flex flex-col bg-gray-50 text-gray-800 overflow-hidden">
+      <AppHeader tab={activeTab} sub={activeSubItem} title={pageTitle} go={go} />
+      <main id="app-main-scroll-area" className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
+        <div className="max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-8 space-y-5 app-content">
+            {activeTab === HOME_TAB ? (
+              <HomeLauncher go={go} />
+            ) : sectionItem ? (
+              <SectionLauncher item={sectionItem} go={go} />
+            ) : activeTab === 'notifications' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <NotificationsPage
                   isDarkMode={isDarkMode}
@@ -1840,10 +1817,9 @@ export default function App() {
                 />
               </>
             )}
-            </main>
-          </div>
         </div>
-      </div>
+      </main>
+      <BottomNav tab={activeTab} sub={activeSubItem} go={go} />
 
       {/* Action Modals */}
       <ActionModals type={modalType} onClose={() => setModalType(null)} />

@@ -138,3 +138,29 @@
     animation: none;
   }
 }
+
+
+/* --- New design (Historique look): animations, phones and tablets ------------------------------ */
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.animate-fade-up { animation: fade-up 0.25s ease-out both; }
+.animate-sheet-up { animation: sheet-up 0.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (min-width: 640px) { .sm\:animate-fade-up { animation: fade-up 0.2s ease-out both; } }
+@media (prefers-reduced-motion: reduce) { .animate-fade-up, .animate-sheet-up { animation: none; } }
+
+@layer base {
+  /* iOS zooms into any field under 16px on focus: keep fields at 16px on phones. */
+  @media (max-width: 640px) {
+    input, select, textarea { font-size: 16px !important; }
+  }
+}
+
+/* Wide tables never push the page sideways on phones and tablets: they scroll inside their card. */
+@media (max-width: 1023px) {
+  .app-content table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+}
+/* Every button, link and field is comfortable to touch on touch screens. */
+@media (pointer: coarse) {
+  .app-content button:not(.min-h-0), .app-content select, .app-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) { min-height: 44px; }
+  .app-content input[type="checkbox"], .app-content input[type="radio"] { width: 20px; height: 20px; }
+}

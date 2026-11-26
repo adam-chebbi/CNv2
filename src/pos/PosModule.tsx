@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { HelpCircle, Lightbulb, ShieldAlert, UserRoundCog, X } from 'lucide-react';
+import { HelpCircle, Lightbulb, ShieldAlert, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { helpSeen, markHelpSeen, SCREEN_HELP } from './help';
 import { Loading } from './ui';
@@ -96,7 +96,7 @@ const rememberedTab = (hubId: string): string | null => {
 };
 
 export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId, section = 'pos' }) => {
-  const { hasPermission, logout, user } = useAuth();
+  const { hasPermission } = useAuth();
   const can = (p: PosPageDef) => (Array.isArray(p.permission) ? p.permission.some(hasPermission) : hasPermission(p.permission));
   // subId is a menu entry, or a screen inside one (links from notifications). Without one, the
   // first entry of the section the person may use opens by itself.
@@ -137,16 +137,16 @@ export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId
   }
   const Component = def.component;
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-end gap-1">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {allowed.length > 1 && (
-          <nav className="flex gap-1 overflow-x-auto mr-auto" aria-label={hub.label}>
+          <nav className="flex gap-1 p-1 rounded-2xl bg-gray-100 overflow-x-auto mr-auto max-w-full" aria-label={hub.label}>
             {allowed.map((p) => (
               <button
                 key={p.id}
                 onClick={() => openTab(p.id)}
                 aria-current={p.id === def.id ? 'page' : undefined}
-                className={`shrink-0 px-3 min-h-[40px] rounded-xl text-sm font-semibold border transition ${p.id === def.id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'}`}
+                className={`shrink-0 px-4 min-h-[42px] rounded-xl text-sm font-semibold transition ${p.id === def.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
               >
                 {p.label}
               </button>
@@ -154,14 +154,10 @@ export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId
           </nav>
         )}
         {SCREEN_HELP[def.id] && (
-          <button onClick={() => setHelpOpen(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 px-2 py-1 rounded-lg hover:bg-emerald-50">
-            <HelpCircle size={14} /> Aide
+          <button onClick={() => setHelpOpen(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 px-3 min-h-[42px] rounded-xl bg-emerald-50 hover:bg-emerald-100">
+            <HelpCircle size={16} /> Aide
           </button>
         )}
-        {/* Shared devices: each person works under their own account (§3.1). */}
-        <button onClick={() => void logout()} className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-emerald-700 px-2 py-1 rounded-lg hover:bg-gray-100">
-          <UserRoundCog size={14} /> {user?.fullName} · Changer d'utilisateur
-        </button>
       </div>
       <Suspense fallback={<Loading />}>
         <Component key={def.id} />

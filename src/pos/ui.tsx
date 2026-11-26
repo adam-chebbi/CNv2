@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Loader2, X } from 'lucide-react';
+import { AlertCircle, Inbox, Loader2, X } from 'lucide-react';
 import { formatDt } from '../data/money';
 import { ApiError } from '../api/client';
 
@@ -16,23 +16,25 @@ export const PageHeader: React.FC<{ icon: React.ComponentType<{ size?: number; c
   subtitle,
   actions,
 }) => (
-  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-    <div>
-      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 flex items-center gap-2">
-        <Icon size={20} className="text-emerald-500" />
-        <span>{title}</span>
-      </h1>
-      {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="flex items-center gap-3 min-w-0">
+      <span className="w-11 h-11 shrink-0 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+        <Icon size={22} />
+      </span>
+      <div className="min-w-0">
+        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-gray-900 truncate">{title}</h1>
+        {subtitle && <p className="text-xs text-gray-500 line-clamp-2">{subtitle}</p>}
+      </div>
     </div>
     {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
   </div>
 );
 
 export const Card: React.FC<{ title?: React.ReactNode; actions?: React.ReactNode; className?: string; children: React.ReactNode }> = ({ title, actions, className, children }) => (
-  <section className={cx('p-4 sm:p-5 rounded-2xl bg-white border border-gray-100 shadow-2xs space-y-3', className)}>
+  <section className={cx('p-4 sm:p-5 rounded-3xl bg-white border border-gray-100 shadow-xs space-y-3', className)}>
     {(title || actions) && (
-      <div className="flex items-center justify-between gap-2">
-        {title && <h2 className="text-sm font-semibold text-gray-800">{title}</h2>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {title && <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">{title}</h2>}
         {actions}
       </div>
     )}
@@ -42,9 +44,9 @@ export const Card: React.FC<{ title?: React.ReactNode; actions?: React.ReactNode
 
 type BtnVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'warning';
 const BTN: Record<BtnVariant, string> = {
-  primary: 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600',
-  secondary: 'bg-white hover:bg-gray-50 text-gray-700 border-gray-200',
-  danger: 'bg-red-600 hover:bg-red-700 text-white border-red-600',
+  primary: 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600 shadow-sm shadow-emerald-600/20',
+  secondary: 'bg-white hover:bg-gray-50 text-gray-700 border-gray-200 shadow-2xs',
+  danger: 'bg-rose-600 hover:bg-rose-700 text-white border-rose-600',
   warning: 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500',
   ghost: 'bg-transparent hover:bg-gray-100 text-gray-600 border-transparent',
 };
@@ -106,7 +108,14 @@ export const Loading: React.FC<{ label?: string }> = ({ label = 'Chargement…' 
   </div>
 );
 
-export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => <p className="text-sm text-gray-400 text-center py-8">{children}</p>;
+export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex flex-col items-center text-center py-8 px-4 gap-2">
+    <span className="w-12 h-12 rounded-2xl bg-gray-50 border border-gray-100 flex items-center justify-center">
+      <Inbox size={20} className="text-gray-400" />
+    </span>
+    <p className="text-sm text-gray-500 max-w-xs">{children}</p>
+  </div>
+);
 
 export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode }> = ({ title, onClose, children, wide, footer }) => {
   useEffect(() => {
@@ -115,30 +124,31 @@ export const Modal: React.FC<{ title: string; onClose: () => void; children: Rea
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cx('bg-white w-full rounded-t-2xl sm:rounded-2xl shadow-xl max-h-[92vh] flex flex-col', wide ? 'sm:max-w-3xl' : 'sm:max-w-md')}>
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-          <button onClick={onClose} aria-label="Fermer" className="p-2 rounded-lg hover:bg-gray-100 text-gray-500">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-gray-900/40 backdrop-blur-[2px] p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={cx('bg-white w-full rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92dvh] flex flex-col animate-sheet-up sm:animate-fade-up', wide ? 'sm:max-w-3xl' : 'sm:max-w-md')}>
+        <div className="sm:hidden mx-auto mt-2 w-10 h-1.5 rounded-full bg-gray-200" aria-hidden />
+        <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-2">
+          <h2 className="text-base font-extrabold text-gray-900">{title}</h2>
+          <button onClick={onClose} aria-label="Fermer" className="w-10 h-10 rounded-xl hover:bg-gray-100 text-gray-500 flex items-center justify-center">
             <X size={18} />
           </button>
         </div>
-        <div className="px-5 py-4 overflow-y-auto space-y-3">{children}</div>
-        {footer && <div className="px-5 py-3 border-t border-gray-100 flex flex-wrap justify-end gap-2">{footer}</div>}
+        <div className="px-5 pb-4 pt-1 overflow-y-auto overscroll-contain space-y-3">{children}</div>
+        {footer && <div className="px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-gray-100 flex flex-wrap justify-end gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">{footer}</div>}
       </div>
     </div>
   );
 };
 
 export const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
-  <label className="block space-y-1">
-    <span className="text-xs font-semibold text-gray-600">{label}</span>
+  <label className="block space-y-1.5">
+    <span className="text-xs font-semibold text-gray-700">{label}</span>
     {children}
     {hint && <span className="block text-[11px] text-gray-400">{hint}</span>}
   </label>
 );
 
-export const inputCls = 'w-full rounded-xl border border-gray-200 px-3 py-2 text-sm min-h-[44px] focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 bg-white';
+export const inputCls = 'w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm min-h-[46px] text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 bg-white transition disabled:bg-gray-50';
 
 // Loads data, exposes a reload and the last error. Keeps the previous data while reloading so
 // live screens don't flicker on every event.

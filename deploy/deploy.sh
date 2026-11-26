@@ -18,6 +18,14 @@ case "$TARGET" in
     PORT=3021
     DB=/var/www/CNv2/server/data/cnv2-test.sqlite3
     ;;
+  testv2-d2)
+    # New design preview (branch newdesign), https://testv2-d2.cafenoir.tn
+    APP_DIR=/home/user/CNv2-d2
+    PM2_NAME=cnv2-d2
+    PORT=3022
+    DB=/home/user/CNv2-d2/server/data/cnv2-d2.sqlite3
+    BRANCH=newdesign
+    ;;
   production)
     ENV_FILE=/etc/cafenoir/deploy.env
     [ -f "$ENV_FILE" ] || { echo "Fichier $ENV_FILE manquant (APP_DIR, PM2_NAME, PORT, DB)." >&2; exit 1; }
@@ -25,7 +33,7 @@ case "$TARGET" in
     source "$ENV_FILE"
     ;;
   *)
-    echo "usage: deploy.sh <testv2|production>" >&2
+    echo "usage: deploy.sh <testv2|testv2-d2|production>" >&2
     exit 1
     ;;
 esac
@@ -41,8 +49,9 @@ if [ -f "$DB" ]; then
   DB_PATH="$DB" BACKUP_DIR="$(dirname "$DB")/backups" npx tsx server/scripts/backup.ts
 fi
 
-log "Récupération de main"
-git pull --ff-only origin main
+BRANCH="${BRANCH:-main}"
+log "Récupération de $BRANCH"
+git pull --ff-only origin "$BRANCH"
 NEW=$(git rev-parse HEAD)
 if [ "$NEW" = "$PREV" ] && [ "${FORCE:-0}" != "1" ]; then
   log "Déjà à jour ($(git rev-parse --short HEAD)). FORCE=1 pour reconstruire."
