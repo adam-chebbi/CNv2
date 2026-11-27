@@ -20,10 +20,10 @@ case "$TARGET" in
     ;;
   testv2-d2)
     # New design preview (branch newdesign), https://testv2-d2.cafenoir.tn
-    APP_DIR=/home/user/CNv2-d2
+    APP_DIR=/var/www/CNv2-d2
     PM2_NAME=cnv2-d2
-    PORT=3022
-    DB=/home/user/CNv2-d2/server/data/cnv2-d2.sqlite3
+    PORT=3025
+    DB=/var/www/CNv2-d2/server/data/cnv2-d2.sqlite3
     BRANCH=newdesign
     ;;
   production)
