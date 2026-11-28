@@ -38,7 +38,8 @@ const articlePatchSchema = z.object({
 
 // Availability can be switched from the cash register (out of stock during service); the
 // preparation destination is a catalogue setting.
-posCatalogRouter.patch('/catalog/articles/:id', requireAnyPermission('products:manage', 'pos:sell'), asyncHandler((req, res) => {
+// Kitchen and bar may mark what they make as sold out (« plus de croissants ») and back.
+posCatalogRouter.patch('/catalog/articles/:id', requireAnyPermission('products:manage', 'pos:sell', 'prep:kitchen', 'prep:bar'), asyncHandler((req, res) => {
   const body = articlePatchSchema.parse(req.body);
   const user = req.user!;
   const canManage = user.isSuperAdmin || user.permissions.includes('products:manage');

@@ -542,7 +542,7 @@ export const ProductCatalogPage: React.FC<ProductCatalogPageProps> = ({
                         return (
                           <tr key={extra.id} className="hover:bg-gray-50/70 dark:hover:bg-gray-800/40 transition-colors">
                             <td className="py-3.5 px-4 font-semibold text-gray-900 dark:text-white">{extra.name}</td>
-                            <td className="py-3.5 px-4 text-right text-gray-600 dark:text-gray-300">{extra.price.toFixed(2)} DT</td>
+                            <td className="py-3.5 px-4 text-right text-gray-600 dark:text-gray-300">{(extra.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
                             <td className="py-3.5 px-4 text-center text-gray-600 dark:text-gray-300">{usedByCount}</td>
                             <td className="py-3.5 px-4">
                               <div className="flex items-center justify-center gap-1">

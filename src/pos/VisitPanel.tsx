@@ -125,6 +125,8 @@ export const PendingOrder: React.FC<{ order: Order; onChanged: () => void }> = (
   const [mode, setMode] = useState<'reject' | 'change' | null>(null);
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
+  const { hasPermission } = useAuth();
+  const canValidate = hasPermission('orders:validate');
   const waitingCustomer = order.status === 'awaiting_customer';
   return (
     <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-3 space-y-2">
@@ -148,7 +150,10 @@ export const PendingOrder: React.FC<{ order: Order; onChanged: () => void }> = (
       </ul>
       {order.changeRequest && <p className="text-xs text-gray-600">Message envoyé : « {order.changeRequest} »</p>}
       {order.rejectionReason && <p className="text-xs text-red-600">Motif du refus : {order.rejectionReason}</p>}
-      {order.status === 'pending_validation' && (
+      {order.status === 'pending_validation' && !canValidate && (
+        <p className="text-xs text-gray-700">Le gérant valide les commandes QR : il est prévenu. Vous pouvez prévenir le client que c’est en cours.</p>
+      )}
+      {order.status === 'pending_validation' && canValidate && (
         <div className="flex flex-wrap gap-2">
           <Btn variant="primary" size="sm" busy={busy} onClick={() => run(async () => { await posApi.acceptOrder(order.id); onChanged(); })}>
             <Check size={14} /> Accepter

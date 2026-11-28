@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BarChart3, ChefHat, Coffee, History, Layers, Maximize2, Moon, Printer, Sun, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, BarChart3, MoreHorizontal, PackageX, ChefHat, Coffee, History, Layers, Maximize2, Moon, Printer, Sun, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
 import { apiGet } from '../api/client';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type PrepStatus } from './api';
@@ -98,7 +98,15 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
   const [prefs, setPrefsState] = useState(readPrefs);
   const [combined, setCombined] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
-  const [panel, setPanel] = useState<'recent' | 'metrics' | null>(null);
+  const [panel, setPanel] = useState<'recent' | 'metrics' | 'stock' | null>(null);
+  const [tools, setTools] = useState(false);
+  // The last step taken, undoable with one tap for a few seconds (wet hands, wrong card).
+  const [lastMove, setLastMove] = useState<{ ticket: BoardTicket; label: string } | null>(null);
+  useEffect(() => {
+    if (!lastMove) return;
+    const t = window.setTimeout(() => setLastMove(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [lastMove]);
   const known = useRef<{ ids: Set<string>; cancels: Set<string> } | null>(null);
   const { error, run } = useAction();
   const now = useNow(15_000);
@@ -140,6 +148,8 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
         const to = direction === 'next' ? col.next : col.previous;
         if (!to) return;
         await posApi.prepTicket(ticket.id, to);
+        if (direction === 'next') setLastMove({ ticket: { ...ticket, status: to } as BoardTicket, label: `Passé en « ${COLUMNS.find((c) => c.status === to)?.title ?? ''} »` });
+        else setLastMove(null);
         await board.reload();
       }),
     [run, board]
@@ -196,20 +206,35 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
       <PageHeader
         icon={Icon}
         title={destination === 'kitchen' ? 'Écran cuisine' : 'Écran bar'}
-        subtitle="Touchez une carte (ou Entrée) pour avancer · Retour arrière pour annuler une étape · P pour imprimer · C vue consolidée"
+        subtitle={`${tickets.filter((t) => columnOf(t) !== 'ready').length} en cours · touchez une carte pour avancer`}
         actions={
           <>
-            <Btn size="sm" variant={combined ? 'primary' : 'secondary'} onClick={() => setCombined(!combined)}><Layers size={14} /> Consolidée</Btn>
-            <Btn size="sm" onClick={() => setPanel('recent')}><History size={14} /> Rappel</Btn>
-            <Btn size="sm" onClick={() => setPanel('metrics')}><BarChart3 size={14} /> Temps</Btn>
-            <Btn size="sm" aria-label="Texte plus petit" onClick={() => setPrefs({ scale: Math.max(0.8, prefs.scale - 0.1) })}><ZoomOut size={14} /></Btn>
-            <Btn size="sm" aria-label="Texte plus grand" onClick={() => setPrefs({ scale: Math.min(1.6, prefs.scale + 0.1) })}><ZoomIn size={14} /></Btn>
-            <Btn size="sm" aria-label="Contraste" onClick={() => setPrefs({ dark: !dark })}>{dark ? <Sun size={14} /> : <Moon size={14} />}</Btn>
-            <Btn size="sm" aria-label="Son" onClick={() => setPrefs({ sound: !prefs.sound })}>{prefs.sound ? <Volume2 size={14} /> : <VolumeX size={14} />}</Btn>
-            <Btn size="sm" onClick={() => void document.documentElement.requestFullscreen?.()}><Maximize2 size={14} /></Btn>
+            <Btn size="sm" onClick={() => setPanel('stock')}><PackageX size={14} /> Rupture</Btn>
+            <Btn size="sm" aria-label={prefs.sound ? 'Couper le son' : 'Activer le son'} onClick={() => setPrefs({ sound: !prefs.sound })}>{prefs.sound ? <Volume2 size={14} /> : <VolumeX size={14} />}</Btn>
+            <Btn size="sm" aria-label="Plein écran" onClick={() => void document.documentElement.requestFullscreen?.()}><Maximize2 size={14} /></Btn>
+            <Btn size="sm" aria-label="Plus d’outils" aria-expanded={tools} onClick={() => setTools(!tools)}><MoreHorizontal size={14} /></Btn>
           </>
         }
       />
+      {tools && (
+        <div className="flex flex-wrap gap-2">
+          <Btn size="sm" variant={combined ? 'primary' : 'secondary'} onClick={() => setCombined(!combined)}><Layers size={14} /> Vue consolidée</Btn>
+          <Btn size="sm" onClick={() => setPanel('recent')}><History size={14} /> Bons terminés</Btn>
+          <Btn size="sm" onClick={() => setPanel('metrics')}><BarChart3 size={14} /> Temps</Btn>
+          <Btn size="sm" onClick={() => setPrefs({ scale: Math.max(0.8, prefs.scale - 0.1) })}><ZoomOut size={14} /> Texte plus petit</Btn>
+          <Btn size="sm" onClick={() => setPrefs({ scale: Math.min(1.6, prefs.scale + 0.1) })}><ZoomIn size={14} /> Texte plus grand</Btn>
+          <Btn size="sm" onClick={() => setPrefs({ dark: !dark })}>{dark ? <Sun size={14} /> : <Moon size={14} />} Contraste</Btn>
+        </div>
+      )}
+      {lastMove && (
+        <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-2xl bg-gray-900 text-white pl-4 pr-2 py-2 shadow-xl">
+          <span className="text-sm">{lastMove.label}</span>
+          <button onClick={() => { const t = lastMove.ticket; setLastMove(null); void move(t, 'previous'); }} className="min-h-[44px] px-4 rounded-xl bg-white text-gray-900 font-bold">
+            Annuler
+          </button>
+        </div>
+      )}
+      {panel === 'stock' && <StockToggles destination={destination} onClose={() => setPanel(null)} />}
       <PrintStatusBanner />
       <ErrorNote message={error ?? board.error} />
 
@@ -230,7 +255,7 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
         </div>
       )}
 
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid md:grid-cols-[2fr_1fr_1fr] gap-4 items-start">
         {COLUMNS.map((col) => {
           const list = tickets.filter((t) => columnOf(t) === col.status);
           return (
@@ -238,7 +263,7 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
               <h2 className="text-sm font-bold uppercase tracking-wide opacity-80">
                 {col.title} <span className="opacity-60">({list.length})</span>
               </h2>
-              {list.length === 0 && <Empty>—</Empty>}
+              {list.length === 0 && <p className="text-sm opacity-60 py-6 text-center">Aucune commande</p>}
               {list.map((t) => {
                 const late = col.status === 'ready' ? 'ok' : lateness(t, now, defaultLate);
                 const allergy = t.lines.some((l) => l.allergyNote || l.allergens.length > 0);
@@ -350,3 +375,35 @@ const MetricsPanel: React.FC<{ destination: 'kitchen' | 'bar'; onClose: () => vo
 
 export const KitchenBoardPage: React.FC = () => <PrepBoardScreen destination="kitchen" />;
 export const BarBoardPage: React.FC = () => <PrepBoardScreen destination="bar" />;
+
+/** Kitchen / bar: mark what this station makes as sold out, and back, in one tap. */
+const StockToggles: React.FC<{ destination: 'kitchen' | 'bar'; onClose: () => void }> = ({ destination, onClose }) => {
+  const catalog = useLoader(() => posApi.catalog(), []);
+  const { busy, error, run } = useAction();
+  const mine = (catalog.data?.articles ?? []).filter((a) => a.availability !== 'hidden' && (a.prepDestination ?? 'bar') === destination);
+  return (
+    <Modal title="Produits en rupture" onClose={onClose}>
+      <p className="text-sm text-gray-600">Touchez un produit qui manque : la caisse, les serveurs et le menu QR ne le proposent plus jusqu’à ce que vous le remettiez.</p>
+      <ErrorNote message={error ?? catalog.error} />
+      {catalog.loading ? <Loading /> : mine.length === 0 ? <Empty>Aucun produit pour ce poste.</Empty> : (
+        <ul className="grid grid-cols-2 gap-2">
+          {mine.map((a) => {
+            const out = a.availability === 'unavailable';
+            return (
+              <li key={a.id}>
+                <button
+                  disabled={busy}
+                  onClick={() => run(async () => { await posApi.setArticle(a.id, { availability: out ? 'available' : 'unavailable' }); await catalog.reload(); })}
+                  className={cx('w-full min-h-[56px] rounded-xl border-2 px-3 text-left text-sm font-semibold', out ? 'border-red-400 bg-red-50 text-red-800' : 'border-gray-200 bg-white text-gray-800')}
+                >
+                  {a.name}
+                  <span className="block text-xs font-normal">{out ? 'En rupture : toucher pour remettre' : 'Disponible'}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Modal>
+  );
+};

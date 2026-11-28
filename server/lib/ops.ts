@@ -110,10 +110,13 @@ const round = (v: number | null) => (v === null ? null : Math.round(v));
 // Public and cheap: an external probe calls it every minute. 503 only when the database is down,
 // so a warning (low disk, old backup) is visible without triggering a restart.
 export const opsRouter = Router();
-opsRouter.get('/health', (_req, res) => {
+opsRouter.get('/health', (req, res) => {
   const report = healthReport();
   res.setHeader('Cache-Control', 'no-store');
-  res.status(report.status === 'down' ? 503 : 200).json(report);
+  // The full report (version, disk, backups, timings) stays on the server itself (deploy script,
+  // monitoring on the VPS); from the internet the probe only learns whether the service is up.
+  const local = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
+  res.status(report.status === 'down' ? 503 : 200).json(local ? report : { status: report.status === 'down' ? 'down' : 'ok', database: report.database });
 });
 
 // Browsers post policy violations here while the policy is in report-only mode.
@@ -143,6 +146,7 @@ export const CSP = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+  "frame-src 'self' https://www.google.com https://maps.google.com",
   "frame-ancestors 'self'",
   'report-uri /api/csp-report',
 ].join('; ');

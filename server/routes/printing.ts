@@ -7,7 +7,8 @@ import { requireAnyPermission, requireAuth, requirePermission } from '../middlew
 import { recordActivity } from '../lib/activity.js';
 import { sha256 } from '../lib/clientIdentity.js';
 import { emitPosEvent } from '../lib/events.js';
-import { hasPermission } from '../lib/posAccess.js';
+import { assertTableAccess, hasPermission } from '../lib/posAccess.js';
+import { assertSaleReadable } from './posSales.js';
 import { getSaleRow, saleDetail } from '../lib/posService.js';
 import { enqueueJob, prepTicketInput, queueBill, queueDrawer, queueTest, type JobRow, type PrinterRow } from '../lib/printing.js';
 import { billDocument, prepTicketDocument, receiptDocument } from '../../src/data/receipts.js';
@@ -185,10 +186,22 @@ printingRouter.post('/print-jobs/:id/retry', requireAnyPermission('pos:settings'
 const canSeeStation = (user: NonNullable<Express.Request['user']>, destination: 'kitchen' | 'bar') =>
   hasPermission(user, destination === 'kitchen' ? 'prep:kitchen' : 'prep:bar') || hasPermission(user, 'pos:sell') || hasPermission(user, 'orders:take');
 
+// A waiter only reaches the tickets of the tables they may serve (same rule as the bill);
+// the station, the register and the direction reach every ticket of their station.
+const assertPrepTicketReadable = (user: NonNullable<Express.Request['user']>, prepTicketId: string, destination: 'kitchen' | 'bar'): void => {
+  if (!canSeeStation(user, destination)) throw new ApiError(403, "Vous n'avez pas accès à ce poste.");
+  if (hasPermission(user, destination === 'kitchen' ? 'prep:kitchen' : 'prep:bar') || hasPermission(user, 'pos:sell')) return;
+  const row = db
+    .prepare('SELECT v.table_id FROM prep_tickets pt JOIN pos_orders o ON o.id = pt.order_id LEFT JOIN visits v ON v.id = o.visit_id WHERE pt.id = ?')
+    .get(prepTicketId) as { table_id: string | null } | undefined;
+  if (!row?.table_id) throw new ApiError(403, "Vous n'avez pas accès à ce bon.");
+  assertTableAccess(user, row.table_id);
+};
+
 printingRouter.get('/prep-tickets/:id/document', asyncHandler((req, res) => {
   const input = prepTicketInput(req.params.id);
   if (!input) throw notFound('Bon de préparation');
-  if (!canSeeStation(req.user!, input.destination)) throw new ApiError(403, "Vous n'avez pas accès à ce poste.");
+  assertPrepTicketReadable(req.user!, req.params.id, input.destination);
   res.json(prepTicketDocument(input));
 }));
 
@@ -196,7 +209,7 @@ printingRouter.get('/prep-tickets/:id/document', asyncHandler((req, res) => {
 printingRouter.post('/prep-tickets/:id/reprint', asyncHandler((req, res) => {
   const input = prepTicketInput(req.params.id);
   if (!input) throw notFound('Bon de préparation');
-  if (!canSeeStation(req.user!, input.destination)) throw new ApiError(403, "Vous n'avez pas accès à ce poste.");
+  assertPrepTicketReadable(req.user!, req.params.id, input.destination);
   const original = db.prepare("SELECT id FROM print_jobs WHERE kind = 'prep' AND ref_id = ? AND duplicate_of IS NULL").get(req.params.id) as { id: string } | undefined;
   const count = (db.prepare("SELECT COUNT(*) AS n FROM print_jobs WHERE kind = 'prep' AND ref_id = ? AND duplicate_of IS NOT NULL").get(req.params.id) as { n: number }).n;
   const doc = prepTicketDocument(input, count + 1);
@@ -217,6 +230,7 @@ printingRouter.post('/prep-tickets/:id/reprint', asyncHandler((req, res) => {
 printingRouter.post('/sales/:id/print-bill', requireAnyPermission('pos:sell', 'pos:collect', 'orders:take'), asyncHandler((req, res) => {
   const body = z.object({ registerId: z.string().nullable().optional(), sessionId: z.string().nullable().optional() }).parse(req.body ?? {});
   const sale = getSaleRow(req.params.id);
+  assertSaleReadable(req.user!, sale);
   const sessionRegister = body.sessionId
     ? (db.prepare('SELECT register_id FROM cash_sessions WHERE id = ?').get(body.sessionId) as { register_id: string } | undefined)?.register_id
     : undefined;

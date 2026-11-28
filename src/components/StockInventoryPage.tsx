@@ -318,7 +318,7 @@ export const StockInventoryPage: React.FC<StockInventoryPageProps> = ({
             <div>
               <span className="text-gray-400 font-semibold block mb-0.5">Valeur totale de l'écart</span>
               <span className={`font-bold ${totalDiscrepancyValue < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                {totalDiscrepancyValue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT
+                {totalDiscrepancyValue.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
               </span>
             </div>
           </div>
@@ -353,7 +353,7 @@ export const StockInventoryPage: React.FC<StockInventoryPageProps> = ({
                         {r.discrepancy}
                       </td>
                       <td className={`py-3 px-4 text-right font-semibold ${r.discrepancyValue < 0 ? 'text-red-600 dark:text-red-400' : r.discrepancyValue > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-400'}`}>
-                        {r.discrepancyValue.toFixed(2)} DT
+                        {(r.discrepancyValue).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
                       </td>
                     </tr>
                   ))}
@@ -579,7 +579,7 @@ export const StockInventoryPage: React.FC<StockInventoryPageProps> = ({
                             {(e.discrepancyQty ?? 0) > 0 ? '+' : ''}
                             {e.discrepancyQty}
                           </td>
-                          <td className="py-3 px-4 text-right text-gray-600 dark:text-gray-300">{(e.discrepancyValue ?? 0).toFixed(2)} DT</td>
+                          <td className="py-3 px-4 text-right text-gray-600 dark:text-gray-300">{((e.discrepancyValue ?? 0)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
                           <td className="py-3 px-4">
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${

@@ -16,7 +16,8 @@ const PAYER_COLORS = ['bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-50
 
 export const SplitSetupModal: React.FC<{ sale: SaleDetail; onClose: () => void; onDone: (parts: SalePart[]) => void }> = ({ sale, onClose, onDone }) => {
   const [mode, setMode] = useState<'items' | 'equal' | 'amount'>('items');
-  const [payers, setPayers] = useState(2);
+  // As many payers as guests at the table (2 when unknown), the usual way friends split.
+  const [payers, setPayers] = useState(() => Math.min(8, Math.max(2, sale.covers ?? 2)));
   const [owner, setOwner] = useState<Record<string, number>>({});
   const [amounts, setAmounts] = useState<string[]>(['', '']);
   const { busy, error, run } = useAction();

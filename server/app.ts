@@ -80,12 +80,14 @@ export const createApp = (): express.Express => {
   // nginx sits in front of this process on the same host — trust its X-Forwarded-For so req.ip
   // reflects the real client IP (used for session/device logging) instead of nginx's own address.
   app.set('trust proxy', 'loopback');
+  app.disable('x-powered-by');
   // Security headers on every response (also set by nginx in production; harmless twice).
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (process.env.NODE_ENV === 'production') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     next();
   });
   app.use(contentSecurityPolicy);
@@ -154,6 +156,10 @@ export const createApp = (): express.Express => {
   app.use('/api/pos', displaysRouter);
   app.use('/api/pos', offlineRouter);
 
+  // An unknown API route is an error, not the app's HTML page.
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: { message: 'Ressource introuvable.' } });
+  });
   app.use(errorMiddleware);
 
   const distDir = path.join(__dirname, '..', 'dist');

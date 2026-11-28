@@ -89,6 +89,7 @@ let syncing = false;
 export const syncQueue = async (): Promise<void> => {
   if (syncing || !navigator.onLine) return;
   syncing = true;
+  let sent = 0;
   try {
     for (const sale of await queueAll()) {
       if (sale.conflict) continue;
@@ -96,6 +97,7 @@ export const syncQueue = async (): Promise<void> => {
         const { id, conflict: _c, ...body } = sale;
         await apiPostOnce('/pos/offline-sales', body, id);
         await queueDelete(id);
+        sent += 1;
       } catch (err) {
         if (isNetworkError(err)) break;
         await queuePut({ ...sale, conflict: (err as Error).message });
@@ -104,6 +106,8 @@ export const syncQueue = async (): Promise<void> => {
   } finally {
     syncing = false;
     window.dispatchEvent(new Event('cn-offline-queue'));
+    // Tells the till the waiting sales are now on the server (the cashier sees a confirmation).
+    if (sent > 0) window.dispatchEvent(new CustomEvent('cn-offline-sent', { detail: sent }));
   }
 };
 

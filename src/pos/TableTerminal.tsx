@@ -69,12 +69,12 @@ export const TableTerminal: React.FC<{ visitId: string; floor: FloorState | null
     });
 
   return (
-    <div className="fixed inset-0 z-40 bg-gray-50 flex flex-col">
+    <div className="fixed inset-0 z-40 bg-gray-50 flex flex-col overflow-x-hidden">
       <div className="flex items-center gap-2 px-3 py-2 bg-white border-b border-gray-200">
         <Btn variant="ghost" onClick={onClose} aria-label="Retour au plan de salle">
           <ArrowLeft size={16} /> Plan
         </Btn>
-        <div className="flex gap-1.5 overflow-x-auto flex-1">
+        <div className="flex gap-1.5 overflow-x-auto flex-1 min-w-0">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -96,11 +96,11 @@ export const TableTerminal: React.FC<{ visitId: string; floor: FloorState | null
       {!v || !catalog.data ? (
         <Loading />
       ) : (
-        <div className="flex-1 min-h-0 grid lg:grid-cols-[1fr_400px]">
+        <div className="flex-1 min-h-0 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_400px]">
           <div className="overflow-y-auto p-3">
             <ProductGrid catalog={catalog.data} onAdd={(l) => setLines((p) => addLine(p, l))} />
           </div>
-          <div className="bg-white border-l border-gray-200 flex flex-col min-h-0">
+          <div className="bg-white border-l border-gray-200 flex flex-col min-h-0 min-w-0">
             <div className="px-4 py-3 border-b border-gray-100">
               <p className="text-lg font-bold">Table {v.table.name}</p>
               <p className="text-xs text-gray-500">
@@ -113,10 +113,11 @@ export const TableTerminal: React.FC<{ visitId: string; floor: FloorState | null
                 <div className="text-sm">
                   <p className="text-xs font-semibold text-gray-500 uppercase">Déjà commandé</p>
                   {billLines.map((l) => (
-                    <p key={l.id} className="flex justify-between text-gray-600">
+                    <p key={l.id} className="flex justify-between gap-2 text-gray-600 [&>span:first-child]:min-w-0 [&>span:first-child]:truncate">
                       <span>
                         {l.quantity} × {l.displayName}
                         {l.fireStatus === 'hold' ? ' (suite)' : ''}
+                        {l.cancellationRequested ? ' · annulation demandée' : ''}
                       </span>
                       <Money mil={l.totalMil} />
                     </p>
@@ -154,8 +155,8 @@ export const TableTerminal: React.FC<{ visitId: string; floor: FloorState | null
                 <Btn onClick={() => setPanel('details')}>
                   <ClipboardList size={15} /> Détails
                 </Btn>
-                <Btn disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('transfer')}>
-                  <ArrowRightLeft size={15} /> Déplacer
+                <Btn disabled={!hasPermission('tables:transfer')} title={hasPermission('tables:transfer') ? undefined : 'Le déplacement de table est fait par le gérant'} onClick={() => setPanel('transfer')}>
+                  <ArrowRightLeft size={15} /> {hasPermission('tables:transfer') ? 'Déplacer' : 'Déplacer (gérant)'}
                 </Btn>
                 <Btn variant="primary" disabled={!openSale || openSale.totalMil === 0 || !hasPermission('pos:collect') || lines.length > 0} onClick={() => setPanel('pay')}>
                   Encaisser

@@ -28,11 +28,14 @@ const tunisTime = (iso: string, withDate = false): string =>
 const money = (mil: Millimes): string => formatDt(mil, false);
 
 // Words that make an instruction a possible allergy warning (shown framed and in bold).
-const ALLERGY_HINTS = ['allerg', 'gluten', 'lactose', 'lait', 'arachide', 'cacahu', 'noix', 'noisette', 'amande', 'œuf', 'oeuf', 'soja', 'sésame', 'sesame', 'poisson', 'crustac', 'fruits de mer', 'céleri', 'moutarde', 'sans '];
+// An allergy note names the risk ("allergie", "intolérant") or removes a real allergen ("sans gluten",
+// "pas de noix"). Taste preferences ("sans sucre", "café au lait") are not allergies.
+const ALLERGENS = ['gluten', 'lactose', 'lait', 'arachide', 'cacahu', 'noix', 'noisette', 'amande', 'œuf', 'oeuf', 'soja', 'sésame', 'sesame', 'poisson', 'crustac', 'fruits de mer', 'céleri', 'moutarde', 'pignon'];
 export const looksLikeAllergyNote = (text: string | null | undefined): boolean => {
   if (!text) return false;
   const t = text.toLowerCase();
-  return ALLERGY_HINTS.some((h) => t.includes(h));
+  if (/allerg|intol[ée]r|حساسية/.test(t)) return true;
+  return ALLERGENS.some((a) => new RegExp(`(sans|pas de|pas d'|zéro|zero)[\\s]+(de[\\s]+)?${a}`).test(t));
 };
 
 // --- Kitchen / bar ticket -------------------------------------------------------------------------

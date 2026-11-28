@@ -307,6 +307,11 @@ export const PaymentPanel: React.FC<{
   return (
     <Modal title={sale.status === 'completed' ? `Ticket ${sale.ticketNumber}` : sale.tableName ? `Addition — ${sale.tableName}` : 'Encaissement'} onClose={onClose} wide>
       <ErrorNote message={error} />
+      {sale.status !== 'completed' && lines.some((l) => l.cancellationRequested) && (
+        <p className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+          Une annulation attend la décision du gérant sur cette addition. Faites-la valider avant d’encaisser, sinon l’article reste dû.
+        </p>
+      )}
       <div className="grid md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <ul className="text-sm divide-y divide-gray-100 max-h-72 overflow-y-auto">

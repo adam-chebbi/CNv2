@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronRight, Search, X } from 'lucide-react';
+import { ChevronRight, Lock, Search, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { POS_ADMIN_HUBS, POS_HUBS } from '../pos/PosModule';
 import { HOME_TAB, MENU_SECTIONS, itemVisibleBy, metaOf, subAllowedBy, tabOfItem, type MenuItem } from './menuModel';
@@ -162,3 +162,17 @@ export const SectionLauncher: React.FC<{ item: MenuItem; go: Go }> = ({ item, go
     </div>
   );
 };
+
+/** Shown instead of a screen the person may not use (opened from an old link or a shared URL). */
+export const NoAccess: React.FC<{ go: Go }> = ({ go }) => (
+  <div className="max-w-md mx-auto mt-10 bg-white border border-gray-100 rounded-3xl shadow-xs p-6 text-center space-y-3 animate-fade-up">
+    <span className="mx-auto w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+      <Lock size={26} />
+    </span>
+    <h2 className="text-lg font-extrabold text-gray-900">Cet écran n’est pas pour votre poste</h2>
+    <p className="text-sm text-gray-500">Votre compte n’a pas accès à cet écran. Si vous en avez besoin, demandez à la direction de vous donner ce droit.</p>
+    <button onClick={() => go(HOME_TAB, '')} className="w-full min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
+      Retour à l’accueil
+    </button>
+  </div>
+);

@@ -33,7 +33,7 @@ interface CashCheckPageProps {
   onNavigateToDashboard: () => void;
 }
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 export const CashCheckPage: React.FC<CashCheckPageProps> = ({
   salesTransactions,
@@ -310,7 +310,7 @@ export const CashCheckPage: React.FC<CashCheckPageProps> = ({
               <tbody>
                 {dayVatBreakdown.byRate.map((r) => (
                   <tr key={r.rate} className="border-t border-gray-100 dark:border-gray-800">
-                    <td className="py-1 text-gray-600 dark:text-gray-300">{(r.rate * 100).toFixed(0)}%</td>
+                    <td className="py-1 text-gray-600 dark:text-gray-300">{((r.rate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} %</td>
                     <td className="py-1 text-right text-gray-600 dark:text-gray-300">{formatDT(r.gross)}</td>
                     <td className="py-1 text-right text-gray-600 dark:text-gray-300">{formatDT(r.net)}</td>
                     <td className="py-1 text-right font-semibold text-gray-800 dark:text-gray-200">{formatDT(r.tax)}</td>

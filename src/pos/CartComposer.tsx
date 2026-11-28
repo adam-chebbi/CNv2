@@ -23,17 +23,18 @@ export const addLine = (lines: CartLineInput[], line: CartLineInput): CartLineIn
   return existing ? lines.map((l) => (l === existing ? { ...l, quantity: Math.min(99, l.quantity + line.quantity) } : l)) : [...lines, line];
 };
 
-export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCatalog; onCancel: () => void; onAdd: (line: CartLineInput) => void; allowInstruction: boolean }> = ({
+export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCatalog; onCancel: () => void; onAdd: (line: CartLineInput) => void; allowInstruction: boolean; initialQuantity?: number }> = ({
   article,
   catalog,
   onCancel,
   onAdd,
   allowInstruction,
+  initialQuantity = 1,
 }) => {
   const [variantId, setVariantId] = useState<string | undefined>(article.variants[0]?.id);
   const [extraIds, setExtraIds] = useState<string[]>([]);
   const [instruction, setInstruction] = useState('');
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(Math.min(99, Math.max(1, initialQuantity)));
   const blocked = new Set(
     catalog.incompatibleExtras.flatMap(([a, b]) => (extraIds.includes(a) ? [b] : extraIds.includes(b) ? [a] : []))
   );
@@ -256,6 +257,7 @@ export const ProductGrid: React.FC<{
           article={picking}
           catalog={pricing}
           allowInstruction={allowInstruction}
+          initialQuantity={pendingQty ?? 1}
           onCancel={() => setPicking(null)}
           onAdd={(line) => {
             onAdd(line);
@@ -277,7 +279,7 @@ export const CartLines: React.FC<{ catalog: PosCatalog; lines: CartLineInput[]; 
       </div>
     );
   return (
-    <ul className="divide-y divide-gray-100">
+    <ul className="@container divide-y divide-gray-100">
       {lines.map((l, i) => {
         let label = catalog.articles.find((a) => a.id === l.articleId)?.name ?? '?';
         let amount: number | null = null;
@@ -291,13 +293,13 @@ export const CartLines: React.FC<{ catalog: PosCatalog; lines: CartLineInput[]; 
         }
         const setQty = (qty: number) => onChange(qty <= 0 ? lines.filter((_, j) => j !== i) : lines.map((x, j) => (j === i ? { ...x, quantity: Math.min(99, qty) } : x)));
         return (
-          <li key={i} className="py-2 flex items-center gap-2">
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-800 truncate">{label}</p>
-              {l.instruction && <p className="text-xs text-gray-500 truncate">« {l.instruction} »</p>}
+          <li key={i} className="py-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="basis-full @sm:basis-0 @sm:flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-800 line-clamp-2 break-words">{label}</p>
+              {l.instruction && <p className="text-xs text-gray-500 line-clamp-2 break-words [overflow-wrap:anywhere]" dir="auto">« {l.instruction} »</p>}
               {problem && <p className="text-xs text-red-600">{problem}</p>}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0 ml-auto @sm:ml-0">
               <button aria-label="Moins" onClick={() => setQty(l.quantity - 1)} className="w-11 h-11 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50">
                 <Minus size={14} />
               </button>
@@ -306,8 +308,8 @@ export const CartLines: React.FC<{ catalog: PosCatalog; lines: CartLineInput[]; 
                 <Plus size={14} />
               </button>
             </div>
-            <span className="w-24 text-right text-sm font-semibold">{amount !== null ? <Money mil={amount} /> : '—'}</span>
-            <button aria-label="Retirer" onClick={() => setQty(0)} className="w-11 h-11 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50">
+            <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">{amount !== null ? <Money mil={amount} /> : '—'}</span>
+            <button aria-label="Retirer" onClick={() => setQty(0)} className="w-11 h-11 shrink-0 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50">
               <Trash2 size={15} />
             </button>
           </li>

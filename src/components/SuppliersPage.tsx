@@ -62,7 +62,7 @@ const primaryButtonClass =
 const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-xs font-semibold text-gray-700 dark:text-gray-200 shadow-2xs transition active:scale-98 cursor-pointer';
 
-const formatAmount = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatAmount = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 const formatDate = (iso: string) => {
   const [y, m, d] = (iso || '').split('-');
   return y && m && d ? `${d}/${m}/${y}` : iso || '—';

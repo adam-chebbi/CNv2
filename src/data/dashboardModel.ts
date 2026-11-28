@@ -56,7 +56,7 @@ export const getPreviousRange = (range: DateRange): DateRange => {
   return { start: addDays(range.start, -length), end: addDays(range.start, -1) };
 };
 
-export const formatDT = (value: number): string => `${value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+export const formatDT = (value: number): string => `${value.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 // A previous-period baseline of 0 makes any percentage meaningless (going from 0 to anything is
 // mathematically "+100%" but reads as a real, comparable growth figure it isn't — especially
 // misleading in a café's first days, or for a just-launched product). "Nouveau" mirrors the "—"
@@ -64,7 +64,7 @@ export const formatDT = (value: number): string => `${value.toLocaleString('fr-F
 const formatPercentChange = (current: number, previous: number): string => {
   if (previous <= 0) return current > 0 ? 'Nouveau' : '+0%';
   const pct = ((current - previous) / previous) * 100;
-  return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+  return `${pct >= 0 ? '+' : ''}${(pct).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
 };
 
 // --- Sales / purchases / expenses / margin aggregation over a date range -----------------------
@@ -221,7 +221,7 @@ export const computeDashboardPeriodData = (range: DateRange, sources: DashboardD
     stockValue: formatDT(computeStockValue(stockProducts)),
     staffCost: formatDT(staffCost),
     staffCostChange: formatPercentChange(staffCost, prevStaffCost),
-    staffCostRatio: monthRevenue > 0 ? `${((staffCost / monthRevenue) * 100).toFixed(1)}% du CA du mois` : '—',
+    staffCostRatio: monthRevenue > 0 ? `${(((staffCost / monthRevenue) * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} % du CA du mois` : '—',
     ticketCount: current.ticketCount,
     ticketCountChange: formatPercentChange(current.ticketCount, previous.ticketCount),
     averageBasket: formatDT(current.ticketCount > 0 ? current.revenue / current.ticketCount : 0),
@@ -241,7 +241,7 @@ export const buildMetricCards = (data: DashboardPeriodData): MetricCardData[] =>
 
 // --- Top/least/revenue/margin products + low stock (replaces the 4 TopProduct[] + LOW_STOCK_PRODUCTS) --
 
-const formatPrice = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatPrice = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 export const buildProductRankings = (
   transactions: SaleTransaction[],

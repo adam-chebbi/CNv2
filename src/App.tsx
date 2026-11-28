@@ -5,8 +5,8 @@ import { getCookie, setCookie } from './lib/cookies';
 import { PosModule } from './pos/PosModule';
 import { useIdleLogout } from './hooks/useIdleLogout';
 import { AppHeader, BottomNav } from './nav/AppChrome';
-import { HomeLauncher, SectionLauncher } from './nav/Launcher';
-import { HOME_TAB, MENU_SECTIONS, screenTitle } from './nav/menuModel';
+import { HomeLauncher, NoAccess, SectionLauncher } from './nav/Launcher';
+import { HOME_TAB, MENU_SECTIONS, screenAllowed, screenTitle } from './nav/menuModel';
 import { HeroBanner } from './components/HeroBanner';
 import { MetricCards } from './components/MetricCards';
 import { AnalysisFilterBar } from './components/AnalysisFilterBar';
@@ -1003,6 +1003,8 @@ export default function App() {
         <div className="max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-8 space-y-5 app-content">
             {activeTab === HOME_TAB ? (
               <HomeLauncher go={go} />
+            ) : !screenAllowed(activeTab, activeSubItem, hasPermission) ? (
+              <NoAccess go={go} />
             ) : sectionItem ? (
               <SectionLauncher item={sectionItem} go={go} />
             ) : activeTab === 'notifications' ? (
@@ -1710,6 +1712,9 @@ export default function App() {
                   }}
                 />
               </Suspense>
+            ) : activeTab === 'overview' ? (
+              // One dashboard: the figures of the till (Pilotage), not the former imported-sales view.
+              <PosModule subId="pos_dashboard" section="pos_admin" />
             ) : activeTab === 'pos' || activeTab === 'pos_admin' ? (
               <PosModule subId={activeSubItem} section={activeTab} />
             ) : activeTab === 'roles_permissions' ? (

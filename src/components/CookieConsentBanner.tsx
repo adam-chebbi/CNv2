@@ -15,8 +15,8 @@ export const CookieConsentBanner: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-md w-[calc(100%-2rem)]">
-      <div className="rounded-2xl bg-white border border-gray-100 p-4 shadow-xl animate-in fade-in slide-in-from-bottom-2">
+    <div className="fixed bottom-[max(0.5rem,env(safe-area-inset-bottom))] left-2 sm:left-4 z-[60] max-w-sm w-[calc(100%-1rem)]">
+      <div className="rounded-2xl bg-white border border-gray-200 p-3 shadow-xl animate-in fade-in slide-in-from-bottom-2">
         <div className="flex justify-between items-start mb-3">
           <h3 className="font-bold text-sm text-gray-900 flex items-center gap-1.5">
             <Cookie size={15} className="text-primary" />
@@ -25,7 +25,7 @@ export const CookieConsentBanner: React.FC = () => {
           <button
             onClick={acceptNecessaryOnly}
             title="Fermer (cookies essentiels uniquement)"
-            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+            className="w-11 h-11 -m-2 flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition cursor-pointer"
           >
             <X size={15} />
           </button>
@@ -72,22 +72,18 @@ export const CookieConsentBanner: React.FC = () => {
           </div>
         ) : (
           <>
-            <p className="text-xs text-gray-500 mb-4">
-              Nous utilisons uniquement des cookies essentiels (session, sécurité) et, si vous l'acceptez, un cookie
-              de préférence pour mémoriser vos réglages d'affichage. Aucun cookie publicitaire ou de suivi n'est
-              utilisé.
-            </p>
+            <p className="text-xs text-gray-600 mb-3">Cookies essentiels seulement (session, sécurité). Aucune publicité, aucun suivi.</p>
             <div className="flex flex-col gap-2">
               <div className="flex gap-2">
                 <button
                   onClick={acceptAll}
-                  className="flex-1 text-xs font-semibold text-white bg-primary hover:opacity-90 rounded-lg px-3 py-2 transition cursor-pointer"
+                  className="flex-1 min-h-[44px] text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl px-3 transition cursor-pointer"
                 >
                   Accepter tout
                 </button>
                 <button
                   onClick={acceptNecessaryOnly}
-                  className="flex-1 text-xs font-semibold text-primary border border-primary/40 hover:bg-primary/5 rounded-lg px-3 py-2 transition cursor-pointer"
+                  className="flex-1 min-h-[44px] text-sm font-semibold text-emerald-700 border border-emerald-600/40 hover:bg-emerald-50 rounded-xl px-3 transition cursor-pointer"
                 >
                   Seulement nécessaire
                 </button>
@@ -99,9 +95,6 @@ export const CookieConsentBanner: React.FC = () => {
                 Laisse-moi choisir
               </button>
             </div>
-            <p className="text-[11px] text-gray-400 mt-3">
-              Pour toute question sur notre politique de cookies, contactez l'administrateur système.
-            </p>
           </>
         )}
       </div>

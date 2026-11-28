@@ -11,7 +11,7 @@ interface PlanOverviewProps {
   onSetMonthlyTarget?: (amount: number) => Promise<void>;
 }
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 export const PlanOverview: React.FC<PlanOverviewProps> = ({
   categories,

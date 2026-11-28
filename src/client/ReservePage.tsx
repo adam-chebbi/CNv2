@@ -28,7 +28,7 @@ export const ReservePage: React.FC<{ me: Me | null }> = ({ me }) => {
       <Field label="Nom"><input className={inputCls} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></Field>
       <Field label="Téléphone" hint="Nous vous appellerons si besoin."><input className={inputCls} inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" /></Field>
       <Field label="Email (facultatif)"><input className={inputCls} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" /></Field>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-2">
         <Field label="Date"><input type="date" className={inputCls} min={tunisClock(new Date()).date} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
         <Field label="Heure"><input type="time" className={inputCls} value={f.time} onChange={(e) => setF({ ...f, time: e.target.value })} /></Field>
         <Field label="Personnes"><input className={inputCls} inputMode="numeric" value={f.people} onChange={(e) => setF({ ...f, people: Number(e.target.value.replace(/\D/g, '')) || 1 })} /></Field>
@@ -42,7 +42,7 @@ export const ReservePage: React.FC<{ me: Me | null }> = ({ me }) => {
         className="w-full"
         busy={busy}
         disabled={f.name.trim().length < 2 || !f.phone.trim()}
-        onClick={() => run(async () => { const r = await clientApi.reserve({ ...f, email: f.email || undefined, comment: f.comment || undefined }); setDone(r.message); })}
+        onClick={() => run(async () => { const r = await clientApi.reserve({ ...f, email: f.email || undefined, comment: f.comment || undefined }); setDone(`${r.message} — ${f.people} personne${f.people > 1 ? 's' : ''}, le ${f.date.split('-').reverse().join('/')} à ${f.time}.`); })}
       >
         Envoyer la demande
       </Btn>

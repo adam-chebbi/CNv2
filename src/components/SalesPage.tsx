@@ -59,11 +59,11 @@ const buildThermalReceiptDoc = (sale: SaleTransaction): string => {
         <div style="margin-bottom:5px;padding-bottom:5px;border-bottom:1px dashed #aaa;">
           <div style="font-size:11px;font-weight:bold;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(it.name)}</div>
           <div style="display:flex;justify-content:space-between;font-size:11px;">
-            <span>${it.qty} x ${it.price.toFixed(2)} DT</span>
-            <span style="font-weight:bold;">${amount.toFixed(2)} DT</span>
+            <span>${it.qty} x ${(it.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
+            <span style="font-weight:bold;">${(amount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
           </div>
           <div style="display:flex;justify-content:space-between;font-size:10px;margin-top:1px;color:#555;">
-            <span>TVA: ${(rate * 100).toFixed(2)}%</span><span>${tax.toFixed(2)} DT</span>
+            <span>TVA: ${(rate * 100).toFixed(2)}%</span><span>${(tax).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
           </div>
         </div>`;
     })
@@ -107,15 +107,15 @@ const buildThermalReceiptDoc = (sale: SaleTransaction): string => {
       ${itemsHtml}
       <div style="margin-top:6px;">
         <div style="display:flex;justify-content:space-between;margin-bottom:2px;font-size:11px;"><span>Total Articles :</span><span>${sale.itemsCount}</span></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:2px;font-size:11px;"><span>Sous-total HT :</span><span>${subtotalHT.toFixed(2)} DT</span></div>
-        <div style="display:flex;justify-content:space-between;margin-bottom:2px;font-size:11px;"><span>TVA :</span><span>${tva.toFixed(2)} DT</span></div>
-        <div style="border-top:1px solid #000;margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-weight:bold;font-size:13px;"><span>TOTAL TTC</span><span>${sale.totalAmount.toFixed(2)} DT</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:2px;font-size:11px;"><span>Sous-total HT :</span><span>${(subtotalHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:2px;font-size:11px;"><span>TVA :</span><span>${(tva).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+        <div style="border-top:1px solid #000;margin-top:4px;padding-top:4px;display:flex;justify-content:space-between;font-weight:bold;font-size:13px;"><span>TOTAL TTC</span><span>${(sale.totalAmount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
       </div>
     </div>
     <div style="border-top:1px dashed #999;margin:8px 0;"></div>
     <div style="margin-bottom:8px;">
       <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span>R&egrave;glement :</span><span style="text-transform:capitalize;">${sale.paymentMethod}</span></div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span>Pay&eacute; :</span><span>${sale.totalAmount.toFixed(2)} DT</span></div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:2px;"><span>Pay&eacute; :</span><span>${(sale.totalAmount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
     </div>
     ${sale.note ? `<div style="border-top:1px dashed #999;margin:8px 0;"></div>
     <div style="font-size:10px;">
@@ -145,8 +145,8 @@ const buildA4ReceiptDoc = (sale: SaleTransaction): string => {
         <tr>
           <td style="padding:10px 8px;border-bottom:1px solid #eee;">${escapeHtml(it.name)}</td>
           <td style="padding:10px 8px;border-bottom:1px solid #eee;text-align:center;">${it.qty}</td>
-          <td style="padding:10px 8px;border-bottom:1px solid #eee;text-align:right;">${it.price.toFixed(2)} DT</td>
-          <td style="padding:10px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">${amount.toFixed(2)} DT</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #eee;text-align:right;">${(it.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:600;">${(amount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
         </tr>`;
     })
     .join('');
@@ -206,9 +206,9 @@ const buildA4ReceiptDoc = (sale: SaleTransaction): string => {
 
   <div style="display:flex;justify-content:flex-end;margin-top:20px;">
     <div style="width:280px;font-size:13px;">
-      <div style="display:flex;justify-content:space-between;padding:4px 0;color:#6b7280;"><span>Sous-total HT</span><span>${subtotalHT.toFixed(2)} DT</span></div>
-      <div style="display:flex;justify-content:space-between;padding:4px 0;color:#6b7280;"><span>TVA</span><span>${tva.toFixed(2)} DT</span></div>
-      <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid #111827;margin-top:6px;font-weight:800;font-size:16px;"><span>TOTAL TTC</span><span>${sale.totalAmount.toFixed(2)} DT</span></div>
+      <div style="display:flex;justify-content:space-between;padding:4px 0;color:#6b7280;"><span>Sous-total HT</span><span>${(subtotalHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+      <div style="display:flex;justify-content:space-between;padding:4px 0;color:#6b7280;"><span>TVA</span><span>${(tva).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+      <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:2px solid #111827;margin-top:6px;font-weight:800;font-size:16px;"><span>TOTAL TTC</span><span>${(sale.totalAmount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
     </div>
   </div>
 
@@ -571,7 +571,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">
-                {totalRevenue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {totalRevenue.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
               </span>
               <span className="text-xs font-bold text-gray-600 dark:text-gray-400">DT</span>
             </div>
@@ -592,7 +592,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">
-                {averageTicket.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {averageTicket.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
               </span>
               <span className="text-xs font-bold text-gray-600 dark:text-gray-400">DT</span>
             </div>
@@ -737,7 +737,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
             <span>
-              <strong className="text-gray-800 dark:text-gray-200 font-semibold">{selectedPeriodLabel}</strong> : {totalSalesCount} tickets de caisse • Total {totalRevenue.toLocaleString('fr-FR', { minimumFractionDigits: 2 })} DT
+              <strong className="text-gray-800 dark:text-gray-200 font-semibold">{selectedPeriodLabel}</strong> : {totalSalesCount} tickets de caisse • Total {totalRevenue.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
             </span>
           </div>
           <span className="text-[11px] text-gray-400 mt-1 sm:mt-0">
@@ -1007,7 +1007,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                       {/* Total Amount in DT */}
                       <td className="py-3.5 px-4 font-bold text-gray-900 dark:text-white">
                         <span className="text-sm">
-                          {tx.totalAmount.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          {tx.totalAmount.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
                         </span>{' '}
                         <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">DT</span>
                       </td>
@@ -1230,12 +1230,12 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                               {it.name}
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11 }}>
-                              <span>{it.qty} x {it.price.toFixed(2)} DT</span>
-                              <span style={{ fontWeight: 'bold' }}>{(it.qty * it.price).toFixed(2)} DT</span>
+                              <span>{it.qty} x {(it.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
+                              <span style={{ fontWeight: 'bold' }}>{((it.qty * it.price)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                             </div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, marginTop: 1, color: '#555' }}>
                               <span>TVA: {(rate * 100).toFixed(2)}%</span>
-                              <span>{tax.toFixed(2)} DT</span>
+                              <span>{(tax).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                             </div>
                           </div>
                         );
@@ -1246,10 +1246,10 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                           <span>Total Articles :</span><span>{selectedSaleForModal.itemsCount}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2, fontSize: 11 }}>
-                          <span>Sous-total HT :</span><span>{getReceiptTotals(selectedSaleForModal).subtotalHT.toFixed(2)} DT</span>
+                          <span>Sous-total HT :</span><span>{(getReceiptTotals(selectedSaleForModal).subtotalHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2, fontSize: 11 }}>
-                          <span>TVA :</span><span>{getReceiptTotals(selectedSaleForModal).tva.toFixed(2)} DT</span>
+                          <span>TVA :</span><span>{(getReceiptTotals(selectedSaleForModal).tva).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                         </div>
                         <div
                           style={{
@@ -1262,7 +1262,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                             fontSize: 13,
                           }}
                         >
-                          <span>TOTAL TTC</span><span>{selectedSaleForModal.totalAmount.toFixed(2)} DT</span>
+                          <span>TOTAL TTC</span><span>{(selectedSaleForModal.totalAmount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                         </div>
                       </div>
                     </div>
@@ -1274,7 +1274,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                         <span style={{ textTransform: 'capitalize' }}>{selectedSaleForModal.paymentMethod}</span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                        <span>Payé :</span><span>{selectedSaleForModal.totalAmount.toFixed(2)} DT</span>
+                        <span>Payé :</span><span>{(selectedSaleForModal.totalAmount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                       </div>
                     </div>
                     {selectedSaleForModal.note && (

@@ -76,7 +76,7 @@ const STATUS_STYLES: Record<PaymentStatus, string> = {
   Payé: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70',
 };
 
-const formatAmount = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatAmount = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 const monthFullName = (monthIndex: number) => MONTHS_LIST.find((m) => m.monthIndex === monthIndex)?.fullName ?? '';
 const getInitials = (name: string): string => name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '—';
 

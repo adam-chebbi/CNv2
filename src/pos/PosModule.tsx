@@ -168,7 +168,11 @@ export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId
 };
 
 const HelpPanel: React.FC<{ id: string; title: string; onClose: () => void }> = ({ id, title, onClose }) => {
-  const h = SCREEN_HELP[id];
+  const raw = SCREEN_HELP[id];
+  // Touch tablets and phones have no keyboard: shortcuts (F1…F10, Ctrl, Entrée) are left out there.
+  const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+  const keyboardOnly = (t: string) => /(^|[^a-z])F[0-9]{1,2}([^0-9]|$)|Ctrl|Alt\+|clavier|Entrée|Échap/i.test(t);
+  const h = touch ? { ...raw, steps: raw.steps.filter((x) => !keyboardOnly(x)), tips: raw.tips?.filter((x) => !keyboardOnly(x)) } : raw;
   const close = () => {
     markHelpSeen(id);
     onClose();
@@ -182,7 +186,7 @@ const HelpPanel: React.FC<{ id: string; title: string; onClose: () => void }> = 
             <h2 className="text-lg font-bold text-gray-900">{title}</h2>
             <p className="text-sm text-gray-600 mt-1">{h.goal}</p>
           </div>
-          <button onClick={close} aria-label="Fermer l'aide" className="p-2 rounded-lg hover:bg-gray-100"><X size={18} /></button>
+          <button onClick={close} aria-label="Fermer l'aide" className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-gray-100"><X size={18} /></button>
         </div>
         <ol className="space-y-3">
           {h.steps.map((step, i) => (

@@ -250,6 +250,7 @@ export interface OrderLine {
   vatRate: number;
   prepDestination: 'kitchen' | 'bar' | 'none';
   prepStatus: PrepStatus;
+  cancellationRequested?: boolean;
   responsibleWaiter: string | null;
   status: 'active' | 'cancelled' | 'refused';
   fireStatus: 'now' | 'hold' | 'fired';
@@ -293,6 +294,7 @@ export interface SaleDetail {
   serviceType: 'dine_in' | 'takeaway';
   visitId: string | null;
   tableName: string | null;
+  covers?: number | null;
   customerId: string | null;
   sessionId: string | null;
   manualDiscount: { kind: 'percent' | 'fixed'; value: number; reason?: string } | null;

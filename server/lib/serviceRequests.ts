@@ -52,7 +52,7 @@ export const createServiceRequest = (visitId: string, tableId: string, type: Ser
 
 // Floor plan colours: waiter called, bill requested.
 registerTableStateProvider((_tableId, visitId) => {
-  if (!visitId) return { waiterCalled: false, billRequested: false };
+  if (!visitId) return { waiterCalled: Boolean(db.prepare("SELECT 1 FROM table_calls WHERE table_id = ? AND status != 'done'").get(_tableId)), billRequested: false };
   const rows = db.prepare("SELECT type FROM service_requests WHERE visit_id = ? AND status != 'done'").all(visitId) as { type: ServiceRequestType }[];
   return { waiterCalled: rows.some((r) => r.type === 'call_waiter'), billRequested: rows.some((r) => r.type === 'bill') };
 });

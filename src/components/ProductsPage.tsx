@@ -358,16 +358,16 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
                       <td className="py-3 px-4 font-semibold text-gray-900 dark:text-white max-w-[220px]">{article.name}</td>
                       <td className="py-3 px-4 text-gray-600 dark:text-gray-300">{article.category}</td>
                       <td className="py-3 px-4 text-gray-500 dark:text-gray-400">{article.subCategory ?? '—'}</td>
-                      <td className="py-3 px-4 text-right font-semibold text-gray-900 dark:text-white">{article.price.toFixed(2)} DT</td>
-                      <td className="py-3 px-4 text-right text-gray-600 dark:text-gray-300">{cost.toFixed(2)} DT</td>
-                      <td className="py-3 px-4 text-right font-semibold text-gray-900 dark:text-white">{grossMargin.toFixed(2)} DT</td>
+                      <td className="py-3 px-4 text-right font-semibold text-gray-900 dark:text-white">{(article.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
+                      <td className="py-3 px-4 text-right text-gray-600 dark:text-gray-300">{(cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
+                      <td className="py-3 px-4 text-right font-semibold text-gray-900 dark:text-white">{(grossMargin).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
                       <td className="py-3 px-4 text-right">
                         <span
                           className={`font-semibold ${
                             comparison === 'inferieur' ? 'text-red-600 dark:text-red-400' : comparison === 'depasse' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-700 dark:text-gray-300'
                           }`}
                         >
-                          {(marginRate * 100).toFixed(1)}%
+                          {((marginRate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %
                         </span>
                       </td>
                       <td className="py-3 px-4 text-center">
@@ -541,13 +541,13 @@ const ProductDetailModal: React.FC<{
           </div>
 
           <div className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-100 dark:border-gray-800 grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div><span className="text-gray-400 font-semibold block mb-0.5">Prix</span><span className="font-bold text-gray-900 dark:text-white">{article.price.toFixed(2)} DT</span><span className="block text-[10px] font-normal text-gray-400">HT : {priceHT.toFixed(2)} DT</span></div>
-            <div><span className="text-gray-400 font-semibold block mb-0.5">Coût matière</span><span className="font-bold text-gray-900 dark:text-white">{cost.toFixed(2)} DT</span></div>
-            <div><span className="text-gray-400 font-semibold block mb-0.5">Marge brute</span><span className="font-bold text-gray-900 dark:text-white">{grossMargin.toFixed(2)} DT</span></div>
+            <div><span className="text-gray-400 font-semibold block mb-0.5">Prix</span><span className="font-bold text-gray-900 dark:text-white">{(article.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span><span className="block text-[10px] font-normal text-gray-400">HT : {(priceHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+            <div><span className="text-gray-400 font-semibold block mb-0.5">Coût matière</span><span className="font-bold text-gray-900 dark:text-white">{(cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+            <div><span className="text-gray-400 font-semibold block mb-0.5">Marge brute</span><span className="font-bold text-gray-900 dark:text-white">{(grossMargin).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
             <div>
               <span className="text-gray-400 font-semibold block mb-0.5">Taux de marge</span>
               <span className={`font-bold ${comparison === 'inferieur' ? 'text-red-600 dark:text-red-400' : comparison === 'depasse' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>
-                {(marginRate * 100).toFixed(1)}% <span className="text-[10px] font-normal text-gray-400">(cible {(targetRate * 100).toFixed(0)}%)</span>
+                {((marginRate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} % <span className="text-[10px] font-normal text-gray-400">(cible {((targetRate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} %)</span>
               </span>
             </div>
           </div>
@@ -586,7 +586,7 @@ const ProductDetailModal: React.FC<{
               <div className="flex flex-wrap gap-1.5">
                 {article.variants.map((v) => (
                   <span key={v.id} className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-[11px] font-medium">
-                    {v.label}{v.priceDelta ? ` (+${v.priceDelta.toFixed(2)} DT)` : ''}
+                    {v.label}{v.priceDelta ? ` (+${(v.priceDelta).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT)` : ''}
                   </span>
                 ))}
               </div>

@@ -653,7 +653,7 @@ export const InvoiceOcrPage: React.FC<InvoiceOcrPageProps> = ({
                 {ttcMismatch && (
                   <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                     <AlertTriangle size={12} className="shrink-0" />
-                    Le total des lignes ({sumOfLines.toFixed(3)} DT) diffère du montant TTC saisi ({ttcNumber.toFixed(3)} DT).
+                    Le total des lignes ({(sumOfLines).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT) diffère du montant TTC saisi ({(ttcNumber).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT).
                   </p>
                 )}
               </div>
@@ -734,7 +734,7 @@ export const InvoiceOcrPage: React.FC<InvoiceOcrPageProps> = ({
 
                         <div className="flex items-center justify-between gap-2 pt-0.5">
                           <p className="text-[11px] text-gray-400">
-                            Total ligne : <span className="font-semibold text-gray-600 dark:text-gray-300">{lineTotals[idx].toFixed(3)} DT</span>
+                            Total ligne : <span className="font-semibold text-gray-600 dark:text-gray-300">{(lineTotals[idx]).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                           </p>
                           {canSaveAlias && (
                             <button

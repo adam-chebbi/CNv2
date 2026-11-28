@@ -118,18 +118,44 @@ export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 );
 
 export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; footer?: React.ReactNode }> = ({ title, onClose, children, wide, footer }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  // Keyboard stays inside the dialog on top (Tab cycles, Escape closes only that one), focus moves
+  // into it on open and back to where it was on close.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const before = document.activeElement as HTMLElement | null;
+    const focusables = () =>
+      [...(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? [])];
+    const first = focusables().find((el) => el.getAttribute('aria-label') !== 'Fermer') ?? focusables()[0];
+    first?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (dialogs[dialogs.length - 1] !== ref.current) return;
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closeRef.current();
+      } else if (e.key === 'Tab') {
+        const list = focusables();
+        if (list.length === 0) return;
+        const i = list.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey && (i <= 0)) { e.preventDefault(); list[list.length - 1].focus(); }
+        else if (!e.shiftKey && (i === -1 || i === list.length - 1)) { e.preventDefault(); list[0].focus(); }
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      before?.focus?.({ preventScroll: true });
+    };
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-gray-900/40 backdrop-blur-[2px] p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cx('bg-white w-full rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92dvh] flex flex-col animate-sheet-up sm:animate-fade-up', wide ? 'sm:max-w-3xl' : 'sm:max-w-md')}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={cx('bg-white w-full rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92dvh] flex flex-col animate-sheet-up sm:animate-fade-up', wide ? 'sm:max-w-3xl' : 'sm:max-w-md')}>
         <div className="sm:hidden mx-auto mt-2 w-10 h-1.5 rounded-full bg-gray-200" aria-hidden />
         <div className="flex items-center justify-between gap-2 px-5 pt-3 pb-2">
           <h2 className="text-base font-extrabold text-gray-900">{title}</h2>
-          <button onClick={onClose} aria-label="Fermer" className="w-10 h-10 rounded-xl hover:bg-gray-100 text-gray-500 flex items-center justify-center">
+          <button onClick={onClose} aria-label="Fermer" className="w-11 h-11 rounded-xl hover:bg-gray-100 text-gray-500 flex items-center justify-center">
             <X size={18} />
           </button>
         </div>

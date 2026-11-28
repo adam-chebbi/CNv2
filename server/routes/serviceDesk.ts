@@ -138,7 +138,21 @@ serviceDeskRouter.post('/orders/:id/request-change', requirePermission('orders:v
 
 // --- Service requests ------------------------------------------------------------------------------
 
+const updateTableCall = (id: string, to: 'in_progress' | 'done', user: AuthedUser) => {
+  const row = db.prepare('SELECT * FROM table_calls WHERE id = ?').get(id) as { id: string; table_id: string; status: string } | undefined;
+  if (!row) throw notFound('Demande');
+  assertTableAccess(user, row.table_id);
+  if (row.status !== 'done') {
+    if (to === 'in_progress') db.prepare("UPDATE table_calls SET status = 'in_progress', taken_by = ? WHERE id = ?").run(user.fullName, id);
+    else db.prepare("UPDATE table_calls SET status = 'done', done_by = ?, done_at = ? WHERE id = ?").run(user.fullName, new Date().toISOString(), id);
+    emitPosEvent({ type: 'actions.changed' });
+    emitPosEvent({ type: 'floor.changed' });
+  }
+  return { id: `tc_${id}`, status: to };
+};
+
 const updateRequest = (id: string, to: 'in_progress' | 'done', user: AuthedUser) => {
+  if (id.startsWith('tc_')) return updateTableCall(id.slice(3), to, user);
   const row = db.prepare('SELECT * FROM service_requests WHERE id = ?').get(id) as ServiceRequestRow | undefined;
   if (!row) throw notFound('Demande');
   assertTableAccess(user, row.table_id);
@@ -356,6 +370,24 @@ registerActionProvider(() => {
   }));
 });
 
+// Calls from a table that is not open yet (guest without the code).
+registerActionProvider(() => {
+  const rows = db
+    .prepare("SELECT c.*, t.name AS table_name FROM table_calls c JOIN dining_tables t ON t.id = c.table_id WHERE c.status != 'done' ORDER BY c.created_at")
+    .all() as { id: string; table_id: string; table_name: string; status: string; press_count: number; created_at: string }[];
+  return rows.map((r) => ({
+    id: `request:tc_${r.id}`,
+    kind: 'call_waiter' as const,
+    title: 'Appel serveur (table pas encore ouverte)',
+    detail: r.press_count > 1 ? `${r.press_count} appuis` : 'Le client attend le code de la table',
+    tableId: r.table_id,
+    tableName: r.table_name,
+    status: r.status,
+    createdAt: r.created_at,
+    refId: `tc_${r.id}`,
+  }));
+});
+
 registerActionProvider((user) => {
   if (!(user.isSuperAdmin || user.permissions.includes('feedback:manage'))) return [];
   const rows = db.prepare("SELECT * FROM feedback WHERE status != 'resolved' ORDER BY created_at").all() as FeedbackRow[];
@@ -431,6 +463,12 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
          WHERE sr.status = 'open'`
       )
       .all() as { id: string; type: 'call_waiter' | 'bill'; created_at: string; press_count: number; table_id: string; primary_waiter_id: string | null; table_name: string }[];
+    const tableCalls = db
+      .prepare("SELECT c.id, c.created_at, c.press_count, c.table_id, t.name AS table_name FROM table_calls c JOIN dining_tables t ON t.id = c.table_id WHERE c.status = 'open'")
+      .all() as { id: string; created_at: string; press_count: number; table_id: string; table_name: string }[];
+    tableCalls.filter((c) => isMine(c.table_id, null)).forEach((c) =>
+      items.push({ id: `tc:${c.id}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.press_count > 1 ? ` (${c.press_count} fois)` : '') })
+    );
     calls.filter((c) => isMine(c.table_id, c.primary_waiter_id)).forEach((c) =>
       items.push({
         id: `sr:${c.id}`, kind: c.type, tableName: c.table_name, at: c.created_at,

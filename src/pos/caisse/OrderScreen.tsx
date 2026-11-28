@@ -72,6 +72,8 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   };
   const [saleKey, setSaleKey] = useState(newIdempotencyKey);
   const [paying, setPaying] = useState<SaleDetail | null>(null);
+  // A counter sale whose payment window was closed before paying: it can be taken up again.
+  const [unpaid, setUnpaid] = useState<SaleDetail | null>(null);
   const [offline, setOffline] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [panel, setPanel] = useState<null | 'details' | 'transfer' | 'merge' | 'fork' | 'menu'>(isTable && target.menu ? 'menu' : null);
@@ -138,6 +140,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
         }
         setLines([]);
         setSaleKey(newIdempotencyKey());
+        setUnpaid(null);
         setPaying(sale);
       } catch (err) {
         if (isNetworkError(err)) setOffline(true);
@@ -150,6 +153,9 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
       if (!v || lines.length === 0) return;
       const n = lines.reduce((s, l) => s + l.quantity, 0);
       visit.setData(await posApi.staffOrder(v.id, lines, saleKey, urgent));
+      // Cleared in storage right now: returning to the plan unmounts this screen before the effect
+      // that saves the draft could run, and the sent lines would come back as "Nouveau".
+      writeDraft(target, { lines: [], serviceType });
       setLines([]);
       setUrgent(false);
       setSaleKey(newIdempotencyKey());
@@ -213,7 +219,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   // --- Ticket pane -----------------------------------------------------------------------------------
 
   const ticket = (
-    <div className="flex flex-col h-full min-h-0 bg-white">
+    <div className="flex flex-col h-full min-h-0 w-full min-w-0 bg-white overflow-hidden">
       <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2 shrink-0">
         <div className="flex-1 min-w-0">
           <p className="text-lg font-bold truncate">{title}</p>
@@ -271,7 +277,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
                 <li key={l.id} className={cx('flex items-center gap-2 text-sm', l.status !== 'active' && 'line-through text-gray-400')}>
                   <span className="w-6 text-right font-semibold">{l.quantity}</span>
                   <span className="flex-1 min-w-0 truncate">{l.displayName}</span>
-                  {l.status === 'active' && (l.fireStatus === 'hold' ? <Badge tone="violet">Suite</Badge> : l.prepStatus !== 'none' && <Badge tone={PREP_TONES[l.prepStatus]}>{PREP_LABELS[l.prepStatus]}</Badge>)}
+                  {l.status === 'active' && l.cancellationRequested ? <Badge tone="red">Annulation demandée</Badge> : l.status === 'active' && (l.fireStatus === 'hold' ? <Badge tone="violet">Suite</Badge> : l.prepStatus !== 'none' && <Badge tone={PREP_TONES[l.prepStatus]}>{PREP_LABELS[l.prepStatus]}</Badge>)}
                   <Money mil={l.totalMil} className="w-16 text-right tabular-nums" />
                 </li>
               ))}
@@ -279,6 +285,14 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           </div>
         ))}
 
+        {unpaid && !isTable && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+            <p className="text-sm font-semibold text-amber-900">Ticket pas encore encaissé : <Money mil={unpaid.dueMil ?? unpaid.totalMil} /></p>
+            <Btn variant="primary" className="w-full" onClick={() => { setPaying(unpaid); setUnpaid(null); }}>
+              <Banknote size={16} /> Reprendre l’encaissement
+            </Btn>
+          </div>
+        )}
         <div>
           {isTable && (sends.length > 0 || lines.length > 0) && <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 mb-1">Nouveau</p>}
           <CartLines catalog={catalog} lines={lines} onChange={setLines} />
@@ -390,7 +404,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
         </button>
       </div>
 
-      <aside className="hidden lg:flex w-[380px] xl:w-[420px] shrink-0 border-l border-gray-200 min-h-0">{ticket}</aside>
+      <aside className="hidden lg:flex w-[360px] xl:w-[420px] shrink-0 border-l border-gray-200 min-h-0 min-w-0 overflow-hidden">{ticket}</aside>
       {sheet && (
         <div className="lg:hidden fixed inset-0 z-40 bg-black/30 flex items-end" onClick={() => setSheet(false)}>
           <div className="w-full h-[85dvh] rounded-t-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -414,6 +428,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           }}
           onClose={() => {
             const settled = paying.status === 'completed';
+            if (!isTable && !settled) setUnpaid(paying);
             setPaying(null);
             onSessionChanged();
             if (isTable) {
@@ -447,9 +462,9 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           <div className="grid grid-cols-2 gap-2">
             <MenuTile icon={ClipboardList} label="Détails" hint="Envois, code client, annulations" onClick={() => setPanel('details')} />
             <MenuTile icon={Users} label="Couverts" hint={v.covers ? `${v.covers} personnes` : 'À saisir'} onClick={() => setPanel('details')} />
-            <MenuTile icon={ArrowRightLeft} label="Déplacer" hint="Vers une table libre" disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('transfer')} />
-            <MenuTile icon={Merge} label="Fusionner" hint="Avec une table occupée" disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('merge')} />
-            <MenuTile icon={Split} label="Séparer" hint="Des articles vers une autre table" disabled={!hasPermission('tables:transfer') || sends.length === 0} onClick={() => setPanel('fork')} />
+            <MenuTile icon={ArrowRightLeft} label="Déplacer" hint={hasPermission('tables:transfer') ? 'Vers une table libre' : 'Demandez au gérant'} disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('transfer')} />
+            <MenuTile icon={Merge} label="Fusionner" hint={hasPermission('tables:transfer') ? 'Avec une table occupée' : 'Demandez au gérant'} disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('merge')} />
+            <MenuTile icon={Split} label="Séparer" hint={hasPermission('tables:transfer') ? 'Des articles vers une autre table' : 'Demandez au gérant'} disabled={!hasPermission('tables:transfer') || sends.length === 0} onClick={() => setPanel('fork')} />
             <MenuTile
               icon={X}
               label="Libérer la table"

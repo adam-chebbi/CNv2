@@ -90,7 +90,7 @@ export const StaffNotifications: React.FC<{ onOpen: (subId: string) => void }> =
         <button
           onClick={() => void audioCtx()?.resume().then(() => setSoundBlocked(audioCtx()?.state !== 'running'))}
           title="Le navigateur bloque le son des alertes"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+          className="inline-flex items-center gap-1.5 min-h-[44px] min-w-[44px] justify-center px-2.5 rounded-xl border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 hover:bg-amber-100"
         >
           <VolumeX size={15} /> <span className="hidden sm:inline">Activer le son</span>
         </button>
@@ -99,7 +99,7 @@ export const StaffNotifications: React.FC<{ onOpen: (subId: string) => void }> =
         <button
           onClick={() => onOpen('pos_actions')}
           title="Actions à traiter"
-          className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+          className="relative inline-flex items-center gap-1.5 min-h-[44px] min-w-[44px] justify-center px-2.5 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
         >
           <ClipboardList size={15} />
           <span className="hidden sm:inline">Actions</span>
@@ -110,7 +110,7 @@ export const StaffNotifications: React.FC<{ onOpen: (subId: string) => void }> =
         onClick={() => setOpen(!open)}
         title="Mes notifications"
         aria-label={`Mes notifications (${items.length})`}
-        className="relative p-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+        className="relative w-11 h-11 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
       >
         <BellRing size={16} />
         {items.length > 0 && <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">{items.length}</span>}

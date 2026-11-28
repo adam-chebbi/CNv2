@@ -30,7 +30,10 @@ export const errorMiddleware = (err: unknown, _req: Request, res: Response, _nex
     return;
   }
   if (err instanceof ZodError) {
-    const message = err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(' ; ');
+    // The French messages of the schemas speak to the person; zod's own English defaults are replaced.
+    const message = err.issues
+      .map((i) => (/^(Required|Invalid|Expected|String must|Number must|Array must)/.test(i.message) ? `Champ « ${i.path.join('.') || 'saisie'} » invalide.` : i.message))
+      .join(' ');
     res.status(400).json({ error: { message } });
     return;
   }

@@ -279,7 +279,7 @@ export const SubRecipesPage: React.FC<SubRecipesPageProps> = ({
                 {draft.description && <p className="text-xs text-gray-500 dark:text-gray-400">{draft.description}</p>}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div><span className="text-gray-400 font-semibold block mb-0.5">Rendement</span><span className="font-bold text-gray-900 dark:text-white">{draft.yieldQuantity} {draft.yieldUnit}</span></div>
-                  <div><span className="text-gray-400 font-semibold block mb-0.5">Coût du lot</span><span className="font-bold text-gray-900 dark:text-white">{costResult.cost.toFixed(2)} DT</span></div>
+                  <div><span className="text-gray-400 font-semibold block mb-0.5">Coût du lot</span><span className="font-bold text-gray-900 dark:text-white">{(costResult.cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
                   <div><span className="text-gray-400 font-semibold block mb-0.5">Coût par {draft.yieldUnit}</span><span className="font-bold text-gray-900 dark:text-white">{costPerYieldUnit.toFixed(4)} DT</span></div>
                   <div><span className="text-gray-400 font-semibold block mb-0.5">Composants</span><span className="font-bold text-gray-900 dark:text-white">{draft.ingredients.length}</span></div>
                 </div>
@@ -381,7 +381,7 @@ export const SubRecipesPage: React.FC<SubRecipesPageProps> = ({
               <div className={cardClass}>
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-gray-900 dark:text-white">Composition</h2>
-                  <span className="text-xs font-semibold text-gray-500">Coût du lot estimé : {costResult.cost.toFixed(2)} DT</span>
+                  <span className="text-xs font-semibold text-gray-500">Coût du lot estimé : {(costResult.cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                 </div>
 
                 {issuesByField.get('ingredients') && (
@@ -491,7 +491,7 @@ export const SubRecipesPage: React.FC<SubRecipesPageProps> = ({
                           <td className="py-3.5 px-4 font-semibold text-gray-900 dark:text-white">{sr.name}</td>
                           <td className="py-3.5 px-4 text-center text-gray-600 dark:text-gray-300">{sr.yieldQuantity} {sr.yieldUnit}</td>
                           <td className="py-3.5 px-4 text-center text-gray-600 dark:text-gray-300">{sr.ingredients.length}</td>
-                          <td className="py-3.5 px-4 text-right text-gray-600 dark:text-gray-300">{cost.toFixed(2)} DT</td>
+                          <td className="py-3.5 px-4 text-right text-gray-600 dark:text-gray-300">{(cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
                           <td className="py-3.5 px-4 text-center text-gray-600 dark:text-gray-300">{usage}</td>
                           <td className="py-3.5 px-4 text-gray-600 dark:text-gray-300">{sr.createdAt}</td>
                           <td className="py-3.5 px-4">

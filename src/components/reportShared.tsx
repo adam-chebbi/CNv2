@@ -12,8 +12,8 @@ export const primaryButtonClass =
 export const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-xs font-semibold text-gray-700 dark:text-gray-200 shadow-2xs transition active:scale-98 cursor-pointer';
 
-export const formatAmount = (n: number): string => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
-export const formatPercent = (n: number): string => `${(n * 100).toFixed(1)}%`;
+export const formatAmount = (n: number): string => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
+export const formatPercent = (n: number): string => `${((n * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
 export const formatInt = (n: number): string => n.toLocaleString('fr-FR');
 
 // --- Period navigator (month/year), matching FinancialsPage's existing period control ---------

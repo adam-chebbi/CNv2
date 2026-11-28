@@ -187,7 +187,7 @@ export const StockPage: React.FC<StockPageProps> = ({
             </span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-white tracking-tight">
-                {totalStockValue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {totalStockValue.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
               </span>
               <span className="text-xs font-bold text-gray-600 dark:text-gray-400">DT</span>
             </div>
@@ -433,7 +433,7 @@ export const StockPage: React.FC<StockPageProps> = ({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right font-bold text-gray-900 dark:text-white">
-                      {value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                      {value.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}{' '}
                       <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">DT</span>
                     </td>
                   </tr>

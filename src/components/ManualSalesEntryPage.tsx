@@ -191,7 +191,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
   const ticketPaymentMismatch = Math.abs(grandTotal - ticketPaymentTotal) > 0.01;
   const ticketPaymentIssue =
     ticketPaymentMismatch && !ticketPayment.note.trim()
-      ? `Écart entre le total encaissé (${ticketPaymentTotal.toFixed(2)} DT) et le total des ventes (${grandTotal.toFixed(2)} DT) : veuillez saisir une justification ci-dessous.`
+      ? `Écart entre le total encaissé (${(ticketPaymentTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT) et le total des ventes (${(grandTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT) : veuillez saisir une justification ci-dessous.`
       : null;
   const totalArticlesCount = useMemo(
     () => form.tickets.reduce((sum, t) => sum + t.items.reduce((s, it) => s + (it.articleId ? it.qty : 0), 0), 0),
@@ -522,7 +522,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
           <h2 className="text-lg font-bold text-gray-900 dark:text-white">Ventes enregistrées avec succès</h2>
           <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md">
             {savedMode === 'quantities' && qSavedStats
-              ? `${qSavedStats.products} produit${qSavedStats.products > 1 ? 's' : ''} pour un total de ${qSavedStats.total.toFixed(2)} DT ont été ajoutés à l'historique des ventes Café Noir.`
+              ? `${qSavedStats.products} produit${qSavedStats.products > 1 ? 's' : ''} pour un total de ${(qSavedStats.total).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT ont été ajoutés à l'historique des ventes Café Noir.`
               : `${savedCount} ${savedCount > 1 ? 'tickets ont été ajoutés' : 'ticket a été ajouté'} à l'historique des ventes Café Noir.`}
           </p>
           <div className="flex items-center gap-2 pt-2">
@@ -593,7 +593,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                     Ticket {idx + 1}
                   </h3>
                   <span className="text-sm font-bold text-gray-900 dark:text-white">
-                    {computeTicketTotal(ticket, catalog).toFixed(2)} <span className="text-[11px] text-gray-500">DT</span>
+                    {(computeTicketTotal(ticket, catalog)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} <span className="text-[11px] text-gray-500">DT</span>
                   </span>
                 </div>
 
@@ -616,7 +616,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                           )}
                         </div>
                         <span className="font-semibold text-gray-700 dark:text-gray-300">
-                          {computeItemLineTotal(it, catalog).toFixed(2)} DT
+                          {(computeItemLineTotal(it, catalog)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
                         </span>
                       </div>
                     );
@@ -667,7 +667,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
           <div className="p-4 rounded-2xl bg-white dark:bg-[#151D2A] border border-gray-100 dark:border-gray-800 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="text-xs text-gray-500 dark:text-gray-400">
               <span className="font-bold text-gray-900 dark:text-white">{form.tickets.length}</span> tickets •{' '}
-              <span className="font-bold text-gray-900 dark:text-white">{grandTotal.toFixed(2)} DT</span> au total
+              <span className="font-bold text-gray-900 dark:text-white">{(grandTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span> au total
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <button onClick={handleBackToForm} disabled={isSaving} className={`${secondaryButtonClass} flex-1 sm:flex-none`}>
@@ -913,7 +913,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                         </button>
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="text-sm font-bold text-gray-900 dark:text-white">
-                            {ticketTotal.toFixed(2)} <span className="text-[11px] text-gray-500">DT</span>
+                            {(ticketTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} <span className="text-[11px] text-gray-500">DT</span>
                           </span>
                           <button
                             onClick={() => removeTicket(ticket.rowId)}
@@ -975,7 +975,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                                           <optgroup key={cat} label={cat}>
                                             {articles.filter((a) => a.category === cat).map((a) => (
                                               <option key={a.id} value={a.id}>
-                                                {a.name} — {getArticleTtcPrice(a).toFixed(2)} DT
+                                                {a.name} — {(getArticleTtcPrice(a)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
                                               </option>
                                             ))}
                                           </optgroup>
@@ -1039,7 +1039,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                                         {variantGroup.options.map((opt) => (
                                           <option key={opt.id} value={opt.id}>
                                             {opt.label}
-                                            {opt.priceDelta ? ` (+${opt.priceDelta.toFixed(2)} DT)` : ''}
+                                            {opt.priceDelta ? ` (+${(opt.priceDelta).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT)` : ''}
                                           </option>
                                         ))}
                                       </select>
@@ -1094,7 +1094,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                                               }`}
                                             >
                                               {extra.name}
-                                              {extra.price > 0 ? ` +${extra.price.toFixed(2)} DT` : ''}
+                                              {extra.price > 0 ? ` +${(extra.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT` : ''}
                                             </button>
                                           );
                                         })}
@@ -1276,8 +1276,8 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
             >
               {ticketPaymentMismatch ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}
               <span>
-                Total encaissé : <strong>{ticketPaymentTotal.toFixed(2)} DT</strong> — Total des ventes :{' '}
-                <strong>{grandTotal.toFixed(2)} DT</strong>
+                Total encaissé : <strong>{(ticketPaymentTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</strong> — Total des ventes :{' '}
+                <strong>{(grandTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</strong>
               </span>
             </div>
 
@@ -1331,7 +1331,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
               <span>
                 <strong className="text-gray-800 dark:text-gray-200 font-semibold">{form.tickets.length}</strong> tickets •{' '}
                 <strong className="text-gray-800 dark:text-gray-200 font-semibold">{totalArticlesCount}</strong> articles • Total estimé{' '}
-                <strong className="text-gray-800 dark:text-gray-200 font-semibold">{grandTotal.toFixed(2)} DT</strong>
+                <strong className="text-gray-800 dark:text-gray-200 font-semibold">{(grandTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</strong>
               </span>
             </div>
             <div className="flex items-center gap-2 w-full sm:w-auto">

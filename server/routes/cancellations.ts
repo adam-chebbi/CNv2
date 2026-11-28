@@ -215,6 +215,11 @@ cancellationsRouter.post('/cancellations/:id/approve', requirePermission('cancel
     saleIds.forEach((saleId) => {
       const sale = recomputeSale(saleId);
       if (sale.total_mil < sale.paid_mil) throw new ApiError(409, "L'annulation rendrait le total inférieur à ce qui est déjà réglé.");
+      // A counter sale with nothing left and nothing paid is over: it leaves the open tickets.
+      if (!sale.visit_id && sale.status === 'open' && sale.paid_mil === 0) {
+        const left = db.prepare("SELECT 1 FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id WHERE o.sale_id = ? AND l.status = 'active' LIMIT 1").get(saleId);
+        if (!left) db.prepare("UPDATE pos_sales SET status = 'cancelled' WHERE id = ?").run(saleId);
+      }
     });
     recordActivity(
       'Annulations',

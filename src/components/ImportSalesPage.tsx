@@ -405,7 +405,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
               <StatChip label="Valides" value={validRows.length} tone="emerald" />
               <StatChip label="Invalides" value={invalidRows.length} tone={invalidRows.length ? 'red' : 'gray'} />
               <StatChip label="Articles" value={totalArticles} />
-              <StatChip label="Total estimé" value={`${grandTotal.toFixed(2)} DT`} />
+              <StatChip label="Total estimé" value={`${(grandTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`} />
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
@@ -469,7 +469,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
                     </button>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-sm font-bold text-gray-900 dark:text-white">
-                        {computeTicketTotal(row.ticket, catalog).toFixed(2)} <span className="text-[11px] text-gray-500">DT</span>
+                        {(computeTicketTotal(row.ticket, catalog)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} <span className="text-[11px] text-gray-500">DT</span>
                       </span>
                       <button
                         onClick={() => toggleRowCollapsed(row.id)}
@@ -557,7 +557,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
                                     <optgroup key={cat} label={cat}>
                                       {articles.filter((a) => a.category === cat).map((a) => (
                                         <option key={a.id} value={a.id}>
-                                          {a.name} — {a.price.toFixed(2)} DT
+                                          {a.name} — {(a.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
                                         </option>
                                       ))}
                                     </optgroup>
@@ -617,7 +617,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
                                     {variantGroup.options.map((opt) => (
                                       <option key={opt.id} value={opt.id}>
                                         {opt.label}
-                                        {opt.priceDelta ? ` (+${opt.priceDelta.toFixed(2)} DT)` : ''}
+                                        {opt.priceDelta ? ` (+${(opt.priceDelta).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT)` : ''}
                                       </option>
                                     ))}
                                   </select>
@@ -678,7 +678,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
                                           }`}
                                         >
                                           {extra.name}
-                                          {extra.price > 0 ? ` +${extra.price.toFixed(2)} DT` : ''}
+                                          {extra.price > 0 ? ` +${(extra.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT` : ''}
                                         </button>
                                       );
                                     })}

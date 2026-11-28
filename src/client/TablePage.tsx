@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, ChevronRight, Heart, Info, KeyRound, Receipt, ShoppingBag, Star, UserRound } from 'lucide-react';
 import { computeCart, type CartLineInput, type PricedArticle } from '../data/pricing';
+import { formatDt } from '../data/money';
 import { newIdempotencyKey } from '../hooks/usePosEvents';
 import { addLine, CartLines, OptionPicker, toPricingCatalog } from '../pos/CartComposer';
 import { Badge, Btn, cx, ErrorNote, inputCls, Loading, Modal, Money, useAction, useLoader } from '../pos/ui';
@@ -71,7 +72,32 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
   const [tab, setTab] = useState<Tab>('menu');
   const [category, setCategory] = useState('');
   const [sheet, setSheet] = useState<ClientMenu['articles'][number] | null>(null);
-  const [lines, setLines] = useState<CartLineInput[]>(() => takePendingCart());
+  // The cart survives a reload or a lost connection (kept per table on this phone, emptied once sent).
+  const cartKey = `cn_qr_cart:${token}`;
+  const [lines, setLines] = useState<CartLineInput[]>(() => {
+    const pending = takePendingCart();
+    if (pending.length) return pending;
+    try {
+      return JSON.parse(localStorage.getItem(cartKey) ?? '[]') as CartLineInput[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      if (lines.length) localStorage.setItem(cartKey, JSON.stringify(lines));
+      else localStorage.removeItem(cartKey);
+    } catch {
+      /* private mode: the cart simply is not kept */
+    }
+  }, [cartKey, lines]);
+  const [added, setAdded] = useState<string | null>(null);
+  const [called, setCalled] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const t = window.setTimeout(() => setAdded(null), 2200);
+    return () => window.clearTimeout(t);
+  }, [added]);
   const [code, setCode] = useState('');
   const [sendKey, setSendKey] = useState(newIdempotencyKey);
   const [notice, setNotice] = useState<string | null>(null);
@@ -107,6 +133,7 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
   const categories = m.categories.filter((c) => m.articles.some((a) => a.category === c));
   const shown = m.articles.filter((a) => !category || a.category === category);
   const awaiting = visit?.myOrders.filter((o) => o.status === 'awaiting_customer') ?? [];
+  const itemCount = lines.reduce((n, l) => n + l.quantity, 0);
   const requested = (type: 'call_waiter' | 'bill') => visit?.activeRequests.some((r) => r.type === type);
 
   const join = () => run(async () => { await clientApi.join(token, code.trim()); setCode(''); await table.reload(); });
@@ -121,7 +148,7 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
     });
 
   return (
-    <div className="space-y-4 pb-28">
+    <div className="space-y-4 pb-44">
       <header className="flex items-center justify-between">
         <div>
           <p className="font-serif text-2xl font-bold">Café Noir</p>
@@ -148,6 +175,14 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
           ) : (
             <p className="text-xs text-gray-600">La table n'est pas encore ouverte : un membre de l'équipe va vous accueillir. Vous pouvez consulter le menu.</p>
           )}
+          <Btn
+            className="w-full"
+            busy={busy}
+            disabled={called}
+            onClick={() => run(async () => { await clientApi.callWithoutCode(token); setCalled(true); setNotice('Un serveur a été prévenu, il arrive avec le code de la table.'); })}
+          >
+            <Bell size={16} /> {called ? 'Serveur prévenu' : 'Appeler un serveur'}
+          </Btn>
         </div>
       )}
 
@@ -249,8 +284,13 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
               {visit.bill.paidMil > 0 && <p className="flex justify-between text-sm"><span>Déjà réglé</span><Money mil={visit.bill.paidMil} /></p>}
               {visit.bill.pendingLines.length > 0 && (
                 <div className="text-xs text-gray-500">
-                  <p className="font-semibold">En attente de validation (non comptés) :</p>
-                  {visit.bill.pendingLines.map((l, i) => <p key={i}>{l.quantity} × {l.displayName}</p>)}
+                  <p className="font-semibold">En attente de l’accord de l’équipe (pas encore dans le total) :</p>
+                  {visit.bill.pendingLines.map((l, i) => (
+                    <p key={i} className="flex justify-between gap-2">
+                      <span className="min-w-0 break-words">{l.quantity} × {l.displayName}</span>
+                      <span className="shrink-0 tabular-nums">{formatDt(l.totalMil)}</span>
+                    </p>
+                  ))}
                 </div>
               )}
               {table.data.features?.bill !== false ? (
@@ -300,22 +340,38 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
         <button
           onClick={() => run(async () => { await clientApi.request(token, 'call_waiter'); setNotice('Un serveur a été prévenu.'); setVisit(await clientApi.visit(token)); })}
           disabled={requested('call_waiter')}
-          className="fixed right-4 bottom-24 z-30 rounded-full bg-gray-900 text-white px-4 min-h-[52px] shadow-lg flex items-center gap-2 text-sm font-semibold disabled:opacity-60"
+          className={cx('fixed right-4 z-30 rounded-full bg-gray-900 text-white px-4 min-h-[52px] shadow-lg flex items-center gap-2 text-sm font-semibold disabled:opacity-60', tab === 'menu' && itemCount > 0 ? 'bottom-[132px]' : 'bottom-24')}
         >
           <Bell size={18} /> {requested('call_waiter') ? 'Serveur prévenu' : 'Appeler un serveur'}
         </button>
       )}
 
-      <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-gray-200 grid grid-cols-5 text-[11px] font-semibold">
-        {([['menu', 'Menu'], ['cart', `Commande${lines.length ? ` (${lines.reduce((s, l) => s + l.quantity, 0)})` : ''}`], ['orders', 'Suivi'], ['bill', 'Addition'], ['more', 'Plus']] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} onClick={() => setTab(id)} className={cx('min-h-[60px] flex flex-col items-center justify-center gap-1', tab === id ? 'text-emerald-700' : 'text-gray-500')}>
+      {/* What was just added, and a way to the cart from the menu, always in view. */}
+      {added && (
+        <div role="status" className="fixed left-1/2 -translate-x-1/2 top-4 z-40 rounded-full bg-gray-900 text-white text-sm font-semibold px-4 py-2 shadow-lg animate-fade-up max-w-[90vw] truncate">
+          Ajouté : {added}
+        </div>
+      )}
+      {tab === 'menu' && itemCount > 0 && (
+        <button onClick={() => setTab('cart')} className="fixed inset-x-3 bottom-[68px] z-30 min-h-[52px] rounded-2xl bg-emerald-600 text-white shadow-lg px-4 flex items-center gap-3 font-semibold">
+          <ShoppingBag size={18} />
+          <span className="flex-1 text-left">Voir ma commande · {itemCount} article{itemCount > 1 ? 's' : ''}</span>
+          {preview && <Money mil={preview.totalMil} />}
+        </button>
+      )}
+      <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-gray-200 grid grid-cols-5 text-[11px] font-semibold pb-[env(safe-area-inset-bottom)]">
+        {([['menu', 'Menu'], ['cart', 'Commande'], ['orders', 'Suivi'], ['bill', 'Addition'], ['more', 'Plus']] as [Tab, string][]).map(([id, label]) => (
+          <button key={id} onClick={() => setTab(id)} className={cx('relative min-h-[60px] flex flex-col items-center justify-center gap-1', tab === id ? 'text-emerald-700' : 'text-gray-500')}>
             {id === 'cart' ? <ShoppingBag size={18} /> : id === 'bill' ? <Receipt size={18} /> : id === 'more' ? <Star size={18} /> : id === 'orders' ? <Bell size={18} /> : <Info size={18} />}
             {label}
+            {id === 'cart' && itemCount > 0 && (
+              <span className="absolute top-1.5 left-1/2 ml-2 min-w-[20px] h-5 px-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center">{itemCount}</span>
+            )}
           </button>
         ))}
       </nav>
 
-      {sheet && <ProductSheet article={sheet} menu={m} canOrder={joined} me={me} onAdd={(l) => { setLines((p) => addLine(p, l)); setNotice(null); }} onClose={() => setSheet(null)} />}
+      {sheet && <ProductSheet article={sheet} menu={m} canOrder={joined} me={me} onAdd={(l) => { setLines((p) => addLine(p, l)); setNotice(null); setAdded(sheet.name); }} onClose={() => setSheet(null)} />}
     </div>
   );
 };

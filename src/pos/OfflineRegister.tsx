@@ -96,8 +96,10 @@ export const OfflineSaleModal: React.FC<{
               {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => {
                 const Icon = ICONS[m];
                 return (
-                  <button key={m} onClick={() => setMethod(m)} className={cx('min-h-[56px] rounded-xl border flex flex-col items-center justify-center text-xs font-semibold', method === m ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200')}>
+                  // The card terminal needs the network: without it a card payment cannot be confirmed.
+                  <button key={m} disabled={m === 'card'} onClick={() => setMethod(m)} className={cx('min-h-[56px] rounded-xl border flex flex-col items-center justify-center text-xs font-semibold disabled:opacity-40', method === m ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200')}>
                     <Icon size={18} /> {PAYMENT_METHOD_LABELS[m]}
+                    {m === 'card' && <span className="text-[10px] font-normal">Indisponible hors ligne</span>}
                   </button>
                 );
               })}

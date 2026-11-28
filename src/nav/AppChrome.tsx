@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Bell, Download, ExternalLink, House, KeyRound, LayoutGrid, LogOut, MonitorSmartphone, Settings, ShieldCheck, Store } from 'lucide-react';
+import { ArrowLeft, Bell, TriangleAlert, Download, ExternalLink, House, KeyRound, LayoutGrid, LogOut, MonitorSmartphone, Settings, ShieldCheck, Store } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { HISTORIQUE_ACCESS_PERMISSION, HISTORIQUE_URL, MANAGE_ROLES_PERMISSION } from '../data/rbacModel';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
@@ -46,8 +46,8 @@ export const AppHeader: React.FC<{ tab: string; sub: string; title: string; go: 
         )}
         <StaffNotifications onOpen={(s) => go('pos', s)} />
         {hasPermission('notifications:view') && (
-          <button onClick={() => go('notifications', '')} className="hidden sm:flex w-11 h-11 rounded-xl border border-gray-200 items-center justify-center text-gray-700 hover:bg-gray-50 cursor-pointer" aria-label="Alertes" title="Alertes de gestion">
-            <Bell size={19} />
+          <button onClick={() => go('notifications', '')} className="hidden sm:flex w-11 h-11 rounded-xl border border-gray-200 items-center justify-center text-gray-700 hover:bg-gray-50 cursor-pointer" aria-label="Alertes de gestion" title="Alertes de gestion (stock, caisse, péremptions)">
+            <TriangleAlert size={19} />
           </button>
         )}
         <div className="relative">
@@ -68,9 +68,11 @@ export const AppHeader: React.FC<{ tab: string; sub: string; title: string; go: 
                 <button onClick={() => (setMenu(false), go('account_sessions', ''))} className={item}>
                   <MonitorSmartphone size={16} /> Mes sessions
                 </button>
-                <button onClick={() => (setMenu(false), go('settings', ''))} className={item}>
-                  <Settings size={16} /> Paramètres
-                </button>
+                {hasPermission('settings:manage') && (
+                  <button onClick={() => (setMenu(false), go('settings', ''))} className={item}>
+                    <Settings size={16} /> Paramètres
+                  </button>
+                )}
                 {hasPermission(MANAGE_ROLES_PERMISSION) && (
                   <button onClick={() => (setMenu(false), go('roles_permissions', ''))} className={item}>
                     <ShieldCheck size={16} /> Rôles & permissions
@@ -102,7 +104,7 @@ export const BottomNav: React.FC<{ tab: string; sub: string; go: Go }> = ({ tab,
   ];
   if (hasPermission('pos:sell')) items.push({ key: 'caisse', label: 'Caisse', icon: Store, active: tab === 'pos' && sub === 'pos_register', onClick: () => go('pos', 'pos_register') });
   if (hasPermission('floor:view')) items.push({ key: 'salle', label: 'Salle', icon: LayoutGrid, active: tab === 'pos' && sub === 'pos_room', onClick: () => go('pos', 'pos_room') });
-  if (hasPermission('notifications:view')) items.push({ key: 'alerts', label: 'Alertes', icon: Bell, active: tab === 'notifications', onClick: () => go('notifications', '') });
+  if (hasPermission('notifications:view')) items.push({ key: 'alerts', label: 'Alertes', icon: TriangleAlert, active: tab === 'notifications', onClick: () => go('notifications', '') });
   items.push({ key: 'me', label: 'Compte', icon: KeyRound, active: tab === 'settings' || tab === 'account_sessions', onClick: () => go('account_sessions', '') });
   return (
     <nav className="lg:hidden shrink-0 bg-white/95 backdrop-blur-md border-t border-gray-100 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-20">

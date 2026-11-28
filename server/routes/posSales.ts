@@ -36,7 +36,7 @@ export const posSalesRouter = Router();
 posSalesRouter.use(requireAuth);
 
 // A table bill can be read by whoever may act on that table; any other bill by the register.
-const assertSaleReadable = (user: NonNullable<Express.Request['user']>, sale: SaleRow): void => {
+export const assertSaleReadable = (user: NonNullable<Express.Request['user']>, sale: SaleRow): void => {
   if (['pos:sell', 'pos:collect', 'pos:history'].some((k) => hasPermission(user, k))) return;
   if (sale.visit_id && hasPermission(user, 'orders:take')) {
     const visit = db.prepare('SELECT table_id FROM visits WHERE id = ?').get(sale.visit_id) as { table_id: string } | undefined;

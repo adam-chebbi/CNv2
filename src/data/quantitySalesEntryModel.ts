@@ -230,7 +230,7 @@ export const validateQuantitySalesForm = (
   if (filledRows.length > 0 && Math.abs(totals.remaining) > PAYMENT_EPSILON && !form.paymentNote.trim()) {
     issues.push({
       fieldKey: 'qgeneral:payment',
-      message: `Écart entre le total encaissé (${totals.paidTotal.toFixed(2)} DT) et le total des ventes (${totals.totalNet.toFixed(2)} DT) : veuillez saisir une justification ci-dessous.`,
+      message: `Écart entre le total encaissé (${(totals.paidTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT) et le total des ventes (${(totals.totalNet).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT) : veuillez saisir une justification ci-dessous.`,
     });
   }
 

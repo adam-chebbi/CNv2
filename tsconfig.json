@@ -23,5 +23,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": ["node_modules", "dist", "showcase", "docs-site", "historique"]
+  "exclude": ["node_modules", "dist", "showcase", "docs-site", "historique", "qa", "qa-reports"]
 }

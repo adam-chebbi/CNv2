@@ -63,7 +63,7 @@ export const ExpensesReportPage: React.FC<ExpensesReportPageProps> = ({ expenses
         {
           heading: 'Répartition par catégorie',
           columns: ['Catégorie', 'Montant', '% du total'],
-          rows: byCategory.map((c) => [c.category.name, formatAmount(c.total), metrics.total > 0 ? `${((c.total / metrics.total) * 100).toFixed(1)}%` : '—']),
+          rows: byCategory.map((c) => [c.category.name, formatAmount(c.total), metrics.total > 0 ? `${(((c.total / metrics.total) * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %` : '—']),
           align: ['left', 'right', 'right'],
         },
         {

@@ -430,6 +430,18 @@ CREATE TABLE IF NOT EXISTS pos_ticket_prints (
 const CUSTOMER_SERVICES = `
 -- Appel serveur / demande d'addition from the QR page. A repeated tap while a request of the same
 -- type is still active only increments press_count (§10.1).
+-- A guest at a table nobody has opened yet calls a waiter from the QR page (no visit, no code).
+CREATE TABLE IF NOT EXISTS table_calls (
+  id TEXT PRIMARY KEY,
+  table_id TEXT NOT NULL REFERENCES dining_tables(id),
+  status TEXT NOT NULL CHECK (status IN ('open', 'in_progress', 'done')),
+  press_count INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  taken_by TEXT,
+  done_by TEXT,
+  done_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS service_requests (
   id TEXT PRIMARY KEY,
   visit_id TEXT NOT NULL REFERENCES visits(id),

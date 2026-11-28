@@ -607,7 +607,8 @@ floorRouter.post('/visits/:id/merge', requirePermission('tables:transfer'), asyn
     const by = actorOf(user);
     const targetSale = openSaleForVisit(target.id, by);
     db.prepare("UPDATE pos_orders SET visit_id = ?, sale_id = CASE WHEN status = 'validated' THEN ? ELSE sale_id END WHERE visit_id = ?").run(target.id, targetSale.id, source.id);
-    db.prepare("UPDATE pos_sales SET status = 'cancelled' WHERE visit_id = ? AND status = 'open'").run(source.id);
+    // The source bill moved entirely to the target: it is closed empty, so no report counts it twice.
+    db.prepare("UPDATE pos_sales SET status = 'cancelled', gross_mil = 0, discount_mil = 0, total_mil = 0 WHERE visit_id = ? AND status = 'open'").run(source.id);
     // A call of the same type already pending on the target absorbs the source one (one active per type).
     db.prepare("UPDATE service_requests SET status = 'done' WHERE visit_id = ? AND status != 'done' AND type IN (SELECT type FROM service_requests WHERE visit_id = ? AND status != 'done')").run(source.id, target.id);
     db.prepare("UPDATE service_requests SET visit_id = ?, table_id = ? WHERE visit_id = ? AND status != 'done'").run(target.id, target.table_id, source.id);

@@ -20,7 +20,7 @@ const roundedTopBarPath = (x: number, y: number, w: number, h: number, baseline:
   return `M${x},${y + r} A${r},${r},0,0,1,${x + r},${y} L${x + w - r},${y} A${r},${r},0,0,1,${x + w},${y + r} L${x + w},${baseline} L${x},${baseline} Z`;
 };
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 export const PurchasesChart: React.FC<PurchasesChartProps> = ({ orders }) => {
   const [activeTab, setActiveTab] = useState<Tab>('days');

@@ -28,3 +28,8 @@ server/data/backups/
 
 # Print agent configuration (contains its token)
 agent/agent-config.json
+
+# Quality department (local runs, reports, secrets)
+qa/node_modules/
+qa/.secrets.json
+qa-reports/

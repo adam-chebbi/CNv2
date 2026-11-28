@@ -19,6 +19,15 @@ const wantsFullscreen = (): boolean => {
   }
 };
 
+// "Ouverte 12:08" today; with the date when the session was opened another day, so a forgotten
+// closing is visible at a glance.
+const sessionLabel = (openedAt: string): string => {
+  const opened = new Date(openedAt);
+  const day = (d: Date) => d.toLocaleDateString('fr-FR', { timeZone: 'Africa/Tunis' });
+  if (day(opened) === day(new Date())) return `Ouverte ${time(openedAt)}`;
+  return `Ouverte le ${opened.toLocaleDateString('fr-FR', { timeZone: 'Africa/Tunis', day: '2-digit', month: '2-digit' })} — à clôturer`;
+};
+
 export const CaisseShell: React.FC<{ session: CashSessionDetail | null; onSession: () => void; children: React.ReactNode }> = ({ session, onSession, children }) => {
   const { user, logout } = useAuth();
   const [isFull, setIsFull] = useState(() => Boolean(document.fullscreenElement));
@@ -76,9 +85,9 @@ export const CaisseShell: React.FC<{ session: CashSessionDetail | null; onSessio
           <p className="text-xs text-gray-500 truncate flex items-center gap-1"><UserRoundCog size={12} /> {user?.fullName} · changer</p>
         </button>
         <span className="flex-1" />
-        <button onClick={onSession} className={cx(strip, session ? 'text-emerald-800 border-emerald-200 bg-emerald-50' : 'text-amber-800 border-amber-200 bg-amber-50')} title="Session de caisse : mouvements, clôture">
+        <button onClick={onSession} className={cx(strip, session && sessionLabel(session.openedAt).startsWith('Ouverte ') && !sessionLabel(session.openedAt).includes('à clôturer') ? 'text-emerald-800 border-emerald-200 bg-emerald-50' : 'text-amber-800 border-amber-200 bg-amber-50')} title="Session de caisse : mouvements, clôture">
           <Wallet size={16} />
-          <span className="hidden sm:inline">{session ? `Ouverte ${time(session.openedAt)}` : 'Caisse fermée'}</span>
+          <span className="hidden sm:inline">{session ? sessionLabel(session.openedAt) : 'Caisse fermée'}</span>
         </button>
         <button onClick={() => window.dispatchEvent(new Event('cn:open-help'))} className={strip} aria-label="Aide" title="Comment ça marche">
           <HelpCircle size={18} />

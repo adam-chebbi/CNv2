@@ -99,6 +99,15 @@ export const FloorPage: React.FC = () => {
   const now = useNow();
   const assets = useLoader(() => posApi.floorAssets().catch(() => []), []);
   const [view, setViewState] = useState<'2d' | '3d'>(readView);
+  const [lockedNotice, setLockedNotice] = useState<string | null>(null);
+  // Phones get big table tiles: the drawn plan is unreadable at 360 px and its textures are heavy.
+  const [isPhone, setIsPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const on = () => setIsPhone(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
   const setView = (v: '2d' | '3d') => {
     setViewState(v);
     try {
@@ -116,7 +125,7 @@ export const FloorPage: React.FC = () => {
       const lines: string[] = [];
       if (live.visit && live.accessible) {
         lines.push(`${elapsed(live.visit.openedAt, now)}${live.visit.covers ? ` · ${live.visit.covers} p.` : ''}`);
-        if (live.billTotalMil > 0) lines.push(`${((live.billTotalMil - live.billPaidMil) / 1000).toFixed(3)} DT`);
+        if (live.billTotalMil > 0) lines.push(`${(((live.billTotalMil - live.billPaidMil) / 1000)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`);
       } else if (!live.visit && live.upcomingReservation) lines.push(`Résa ${live.upcomingReservation.time}`);
       return { fill: c.fill, stroke: c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
     },
@@ -138,7 +147,11 @@ export const FloorPage: React.FC = () => {
   const area = data?.areas.find((a) => a.id === areaId) ?? null;
 
   const onTable = (t: LiveTable) => {
-    if (!t.accessible) return;
+    if (!t.accessible) {
+      setLockedNotice(`${t.name} n’est pas dans vos carrés. Demandez au gérant de vous l’attribuer si vous devez la servir.`);
+      return;
+    }
+    setLockedNotice(null);
     if (t.visit) openVisitView(t.visit.id);
     else if (hasPermission('visits:manage')) setOpenTable(t);
   };
@@ -151,6 +164,14 @@ export const FloorPage: React.FC = () => {
     <div className="space-y-4">
       <PageHeader icon={LayoutGrid} title="Plan de salle" subtitle={cash.session ? `Caisse ouverte (${cash.session.registerName})` : "Caisse non ouverte : l'encaissement se fait après ouverture"} />
       <ErrorNote message={error ?? floor.error} />
+      {data && data.tables.length > 0 && data.tables.every((t) => !t.accessible) && (
+        <p className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
+          Aucune table ne vous est attribuée pour le moment. Demandez au gérant de vous donner un carré (Paramétrage caisse → Plan de salle).
+        </p>
+      )}
+      {lockedNotice && (
+        <p role="status" className="p-3 rounded-2xl bg-gray-100 border border-gray-200 text-gray-800 text-sm">{lockedNotice}</p>
+      )}
       {!data || data.areas.length === 0 ? (
         <Card>
           <Empty>Aucun espace n'est encore dessiné. La direction crée le plan dans « Paramétrage caisse → Plan de salle ».</Empty>
@@ -165,7 +186,28 @@ export const FloorPage: React.FC = () => {
                 </button>
               ))}
             </div>
-            {area && (
+            {area && isPhone && (
+              <div className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-2">
+                {tables.length === 0 && <Empty>Aucune table dans cet espace.</Empty>}
+                {tables.map((t) => {
+                  const st = tableState(t);
+                  const due = t.visit && t.accessible && t.billTotalMil > 0 ? t.billTotalMil - t.billPaidMil : 0;
+                  return (
+                    <button key={t.id} onClick={() => onTable(t)} className={cx('min-h-[88px] rounded-2xl border-2 p-2.5 text-left flex flex-col justify-between', STYLE[st].cls)}>
+                      <span className="text-xl font-extrabold leading-none">{t.name}</span>
+                      <span className="text-[11px] font-semibold leading-tight">{STYLE[st].label}</span>
+                      {t.visit && t.accessible && (
+                        <span className="text-xs tabular-nums">
+                          {t.visit.covers ? `${t.visit.covers} p. · ` : ''}
+                          {due > 0 ? `${(due / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT` : elapsed(t.visit.openedAt, Date.now())}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {area && !isPhone && (
               <div className="relative">
                 {view === '3d' ? (
                   <Suspense fallback={<Loading />}>

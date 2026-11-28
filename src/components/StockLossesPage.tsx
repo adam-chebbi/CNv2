@@ -523,7 +523,7 @@ export const StockLossesPage: React.FC<StockLossesPageProps> = ({
         <div className="p-5 rounded-2xl bg-white dark:bg-[#151D2A] border border-gray-100 dark:border-gray-800 shadow-2xs flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 block">Valeur totale estimée des pertes</span>
-            <span className="text-2xl font-black text-gray-900 dark:text-white">{totalLostValue.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT</span>
+            <span className="text-2xl font-black text-gray-900 dark:text-white">{totalLostValue.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
             <p className="text-[11px] text-gray-400">Valorisée au coût moyen pondéré</p>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-amber-50/80 dark:bg-amber-950/40 flex items-center justify-center text-amber-500 shrink-0">
@@ -608,7 +608,7 @@ export const StockLossesPage: React.FC<StockLossesPageProps> = ({
                         {entry.quantityDelta > 0 ? '+' : ''}{entry.quantityDelta}
                       </td>
                       <td className="py-3.5 px-4 text-gray-600 dark:text-gray-300">{entry.reason}</td>
-                      <td className="py-3.5 px-4 text-right text-gray-600 dark:text-gray-300">{Math.abs(entry.valueImpact).toFixed(2)} DT</td>
+                      <td className="py-3.5 px-4 text-right text-gray-600 dark:text-gray-300">{(Math.abs(entry.valueImpact)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</td>
                     </tr>
                   );
                 })

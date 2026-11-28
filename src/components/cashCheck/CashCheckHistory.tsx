@@ -7,7 +7,7 @@ import {
   sortVerificationsByConfirmedAtDesc,
 } from '../../data/cashCheckModel';
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 const formatDate = (iso: string): string => new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR');
 const formatDateTime = (iso: string): string =>
   new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -78,7 +78,7 @@ export const CashCheckHistory: React.FC<CashCheckHistoryProps> = ({ verification
                     {isSignificantDifference(v.totalDifference) && (
                       <span className="text-[11px] font-semibold text-red-500">
                         {v.totalDifference > 0 ? '+' : ''}
-                        {v.totalDifference.toFixed(2)} DT
+                        {(v.totalDifference).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
                       </span>
                     )}
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${STATUS_STYLES[v.status]}`}>
@@ -138,7 +138,7 @@ export const CashCheckHistory: React.FC<CashCheckHistoryProps> = ({ verification
                           <div key={j.id} className="p-2.5 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 text-[11px]">
                             <p className="font-semibold text-gray-800 dark:text-gray-200">
                               {j.category} — {j.difference > 0 ? '+' : ''}
-                              {j.difference.toFixed(2)} DT
+                              {(j.difference).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
                             </p>
                             <p className="text-gray-500 dark:text-gray-400">{j.comment}</p>
                           </div>

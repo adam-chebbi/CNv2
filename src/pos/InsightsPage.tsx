@@ -206,7 +206,7 @@ const ReorderTab: React.FC = () => {
                       </button>
                     )}
                   </td>
-                  <td className="text-right tabular-nums font-bold">{x.suggested > 0 ? `${qty(x.suggested)} ${x.unit}` : '—'}{x.suggested > 0 && <span className="block text-[11px] font-normal text-gray-500">≈ {x.costDt.toFixed(3)} DT</span>}</td>
+                  <td className="text-right tabular-nums font-bold">{x.suggested > 0 ? `${qty(x.suggested)} ${x.unit}` : '—'}{x.suggested > 0 && <span className="block text-[11px] font-normal text-gray-500">≈ {(x.costDt).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>}</td>
                 </tr>
               ))}
             </tbody>

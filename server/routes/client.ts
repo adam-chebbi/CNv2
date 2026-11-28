@@ -91,7 +91,13 @@ clientRouter.get('/menu', asyncHandler((_req, res) => {
     extras: [...catalog.extras.values()],
     incompatibleExtras: catalog.incompatibleExtras,
     // Public offers only (never targeted ones), so the cart shows the total the team will apply.
-    offers: loadActiveDiscountRules().filter((d) => !d.customerIds && !d.identifiedCustomersOnly),
+    // Without who created them or when: the phone only needs what changes the price.
+    offers: loadActiveDiscountRules()
+      .filter((d) => !d.customerIds && !d.identifiedCustomersOnly)
+      .map((d) => {
+        const { createdBy: _by, createdAt: _at, updatedAt: _up, ...rest } = d as typeof d & { createdBy?: unknown; createdAt?: unknown; updatedAt?: unknown };
+        return rest;
+      }),
   });
 }));
 
@@ -185,7 +191,12 @@ clientRouter.get('/tables/:qrToken/visit', asyncHandler((req, res) => {
   const table = tableByToken(req.params.qrToken);
   const device = requireJoined(req, table);
   const mine = db.prepare('SELECT * FROM pos_orders WHERE visit_id = ? AND device_id = ? ORDER BY order_number DESC').all(device.visitId, device.deviceId) as OrderRow[];
-  const sales = db.prepare("SELECT id, total_mil, paid_mil, discount_mil, ticket_discounts_json, status FROM pos_sales WHERE visit_id = ? AND status != 'cancelled' ORDER BY created_at").all(device.visitId) as {
+  // A bill settled before this phone joined belongs to earlier guests of the table (a visit the team
+  // forgot to release): it is not shown to the newcomer.
+  const joinedAt = (db.prepare('SELECT created_at FROM visit_devices WHERE id = ?').get(device.deviceId) as { created_at: string } | undefined)?.created_at ?? '';
+  const sales = db
+    .prepare("SELECT id, total_mil, paid_mil, discount_mil, ticket_discounts_json, status FROM pos_sales WHERE visit_id = ? AND status != 'cancelled' AND NOT (status = 'completed' AND completed_at IS NOT NULL AND completed_at < ?) ORDER BY created_at")
+    .all(device.visitId, joinedAt) as {
     id: string;
     total_mil: number;
     paid_mil: number;
@@ -271,6 +282,23 @@ clientRouter.post('/tables/:qrToken/requests', rateLimit('service-request', 30, 
   emitPosEvent({ type: 'actions.changed' });
   emitPosEvent({ type: 'floor.changed' });
   res.status(201).json(request);
+}));
+
+// Calling a waiter before having the table code: a guest who just sat down is never stuck.
+clientRouter.post('/tables/:qrToken/call', rateLimit('table-call', 6, 10 * 60_000), asyncHandler((req, res) => {
+  const table = tableByToken(req.params.qrToken);
+  const joined = joinedDevice(req, table);
+  const openVisit = db.prepare("SELECT id FROM visits WHERE table_id = ? AND status = 'open'").get(table.id) as { id: string } | undefined;
+  if (joined || openVisit) {
+    db.transaction(() => createServiceRequest(joined?.visitId ?? openVisit!.id, table.id, 'call_waiter'))();
+  } else {
+    const active = db.prepare("SELECT id FROM table_calls WHERE table_id = ? AND status != 'done'").get(table.id) as { id: string } | undefined;
+    if (active) db.prepare('UPDATE table_calls SET press_count = press_count + 1 WHERE id = ?').run(active.id);
+    else db.prepare("INSERT INTO table_calls (id, table_id, status, created_at) VALUES (?, ?, 'open', ?)").run(randomUUID(), table.id, new Date().toISOString());
+  }
+  emitPosEvent({ type: 'actions.changed' });
+  emitPosEvent({ type: 'floor.changed' });
+  res.status(201).json({ ok: true });
 }));
 
 const feedbackSchema = z.object({

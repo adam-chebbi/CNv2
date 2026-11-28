@@ -506,7 +506,7 @@ export const validateDraftFinancialRecord = (
     if (amountPaid > netDue) {
       issues.push({
         field: 'amountPaid',
-        message: `Le montant payé (${amountPaid.toFixed(2)} DT) dépasse le montant dû (${netDue.toFixed(2)} DT).`,
+        message: `Le montant payé (${(amountPaid).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT) dépasse le montant dû (${(netDue).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT).`,
       });
     }
   }

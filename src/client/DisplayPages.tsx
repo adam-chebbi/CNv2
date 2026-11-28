@@ -59,18 +59,20 @@ export const ReadyBoardPage: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [data]);
   return (
-    <div className="fixed inset-0 bg-gray-950 text-white grid grid-cols-2" onClick={() => void document.documentElement.requestFullscreen?.()}>
-      <section className="p-8 border-r border-gray-800">
-        <h1 className="text-3xl font-bold text-amber-300 mb-6">En préparation</h1>
+    <div className="fixed inset-0 bg-gray-950 text-white grid grid-cols-1 sm:grid-cols-2 overflow-y-auto" onClick={() => void document.documentElement.requestFullscreen?.()}>
+      <section className="p-5 sm:p-8 border-b sm:border-b-0 sm:border-r border-gray-800">
+        <h1 className="text-2xl sm:text-3xl font-bold text-amber-300 mb-6">En préparation</h1>
         <div className="flex flex-wrap gap-4">
-          {(data?.preparing ?? []).map((n) => <span key={n} className="text-5xl font-black tabular-nums text-gray-300 w-28 text-center">{n}</span>)}
+          {(data?.preparing ?? []).length === 0 && <p className="text-gray-500 text-lg">Aucune commande en préparation.</p>}
+          {(data?.preparing ?? []).map((n) => <span key={n} className="text-4xl sm:text-5xl font-black tabular-nums text-gray-300 w-24 sm:w-28 text-center">{n}</span>)}
         </div>
       </section>
-      <section className="p-8">
-        <h1 className="text-3xl font-bold text-emerald-400 mb-6">Prêtes — à récupérer</h1>
+      <section className="p-5 sm:p-8 pb-16">
+        <h1 className="text-2xl sm:text-3xl font-bold text-emerald-400 mb-6">Prêtes — à récupérer</h1>
+        {(data?.ready ?? []).length === 0 && <p className="text-gray-500 text-lg">Rien à récupérer pour le moment.</p>}
         <div className="flex flex-wrap gap-4">
           {(data?.ready ?? []).map((n) => (
-            <span key={n} className={`text-7xl font-black tabular-nums w-40 text-center rounded-2xl ${fresh.has(n) ? 'bg-emerald-500 text-gray-950 animate-pulse' : 'text-emerald-400'}`}>{n}</span>
+            <span key={n} className={`text-5xl sm:text-7xl font-black tabular-nums w-28 sm:w-40 text-center rounded-2xl ${fresh.has(n) ? 'bg-emerald-500 text-gray-950 animate-pulse' : 'text-emerald-400'}`}>{n}</span>
           ))}
         </div>
       </section>

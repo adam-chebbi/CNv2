@@ -286,7 +286,7 @@ export const InvoicesImportPage: React.FC<InvoicesImportPageProps> = ({
               <StatChip label="Factures détectées" value={rows.length} />
               <StatChip label="Valides" value={validRows.length} tone="emerald" />
               <StatChip label="Invalides" value={invalidRows.length} tone={invalidRows.length ? 'red' : 'gray'} />
-              <StatChip label="Total TTC" value={`${grandTotal.toFixed(2)} DT`} />
+              <StatChip label="Total TTC" value={`${(grandTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`} />
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
@@ -348,7 +348,7 @@ export const InvoicesImportPage: React.FC<InvoicesImportPageProps> = ({
                     </button>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="text-sm font-bold text-gray-900 dark:text-white">
-                        {(Number(row.draft.amountTTC) || 0).toFixed(2)} <span className="text-[11px] text-gray-500">DT</span>
+                        {((Number(row.draft.amountTTC) || 0)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} <span className="text-[11px] text-gray-500">DT</span>
                       </span>
                       <button
                         onClick={() => toggleRowCollapsed(row.id)}

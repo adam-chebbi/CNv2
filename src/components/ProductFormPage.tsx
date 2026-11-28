@@ -413,7 +413,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                 <div className="flex flex-wrap gap-1.5">
                   {draft.variants.map((v) => (
                     <span key={v.id} className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-[11px] font-medium">
-                      {v.label}{v.priceDelta ? ` (+${v.priceDelta.toFixed(2)} DT)` : ''}
+                      {v.label}{v.priceDelta ? ` (+${(v.priceDelta).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT)` : ''}
                     </span>
                   ))}
                 </div>
@@ -443,18 +443,18 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
           <div className={cardClass}>
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">Marges</h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div><span className="text-gray-400 font-semibold block mb-0.5">Prix de vente HT</span><span className="font-bold text-gray-900 dark:text-white">{priceHT.toFixed(2)} DT</span></div>
-              <div><span className="text-gray-400 font-semibold block mb-0.5">Coût matière</span><span className="font-bold text-gray-900 dark:text-white">{recipeCostResult.cost.toFixed(2)} DT</span></div>
-              <div><span className="text-gray-400 font-semibold block mb-0.5">Marge brute</span><span className="font-bold text-gray-900 dark:text-white">{margin.grossMargin.toFixed(2)} DT</span></div>
+              <div><span className="text-gray-400 font-semibold block mb-0.5">Prix de vente HT</span><span className="font-bold text-gray-900 dark:text-white">{(priceHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+              <div><span className="text-gray-400 font-semibold block mb-0.5">Coût matière</span><span className="font-bold text-gray-900 dark:text-white">{(recipeCostResult.cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+              <div><span className="text-gray-400 font-semibold block mb-0.5">Marge brute</span><span className="font-bold text-gray-900 dark:text-white">{(margin.grossMargin).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
               <div>
                 <span className="text-gray-400 font-semibold block mb-0.5">Taux de marge</span>
                 <span className={`font-bold ${comparison === 'inferieur' ? 'text-red-600 dark:text-red-400' : comparison === 'depasse' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>
-                  {(margin.marginRate * 100).toFixed(1)}%
+                  {((margin.marginRate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %
                 </span>
               </div>
             </div>
             <p className="text-[11px] text-gray-400">
-              Marge calculée sur le prix hors taxes (TVA {(vatRateNum * 100).toFixed(0)}%). Marge cible : {(targetRate * 100).toFixed(0)}% —{' '}
+              Marge calculée sur le prix hors taxes (TVA {((vatRateNum * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} %). Marge cible : {((targetRate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} % —{' '}
               {comparison === 'atteint' ? 'objectif atteint' : comparison === 'inferieur' ? 'en dessous de la cible' : 'au-dessus de la cible'}.
             </p>
           </div>
@@ -561,7 +561,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
               </div>
               <div>
                 <label className={labelClass}>Marge cible (optionnel)</label>
-                <DecimalInput min={0} max={1} step="0.01" value={draft.targetMarginRate} onChange={(e) => updateDraft({ targetMarginRate: e.target.value })} placeholder={`Défaut ${(DEFAULT_TARGET_MARGIN_RATE * 100).toFixed(0)}%`} className={`${inputBaseClass} ${showErrors && issuesByField.has('targetMarginRate') ? inputErrorClass : inputValidClass}`} />
+                <DecimalInput min={0} max={1} step="0.01" value={draft.targetMarginRate} onChange={(e) => updateDraft({ targetMarginRate: e.target.value })} placeholder={`Défaut ${((DEFAULT_TARGET_MARGIN_RATE * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} %`} className={`${inputBaseClass} ${showErrors && issuesByField.has('targetMarginRate') ? inputErrorClass : inputValidClass}`} />
               </div>
               <div>
                 <label className={labelClass}>Taux de TVA (optionnel)</label>
@@ -572,7 +572,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                     step="0.01"
                     value={draft.vatRate}
                     onChange={(e) => updateDraft({ vatRate: e.target.value })}
-                    placeholder={`Défaut ${(DEFAULT_VAT_RATE * 100).toFixed(0)}%`}
+                    placeholder={`Défaut ${((DEFAULT_VAT_RATE * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} %`}
                     className={`${inputBaseClass} ${showErrors && issuesByField.has('vatRate') ? inputErrorClass : inputValidClass}`}
                   />
                   <div className="relative shrink-0">
@@ -633,7 +633,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
               <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                 <Beaker size={16} className="text-emerald-500" /> Fiche technique
               </h2>
-              <span className="text-xs font-semibold text-gray-500">Coût matière estimé : {recipeCostResult.cost.toFixed(2)} DT</span>
+              <span className="text-xs font-semibold text-gray-500">Coût matière estimé : {(recipeCostResult.cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
             </div>
 
             {draft.recipe.length === 0 && <p className="text-xs text-gray-400">Aucun ingrédient. Un produit peut être vendu sans fiche technique.</p>}
@@ -667,7 +667,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                         <div className="sm:col-span-2">
                           <select value={line.productId ?? ''} onChange={(e) => updateRecipeLine(line.id, { productId: e.target.value })} className={`${inputBaseClass} appearance-none cursor-pointer ${inputValidClass}`}>
                             <option value="">Choisir un produit</option>
-                            {articles.filter((a) => a.id !== draft.id).map((a) => (<option key={a.id} value={a.id}>{a.name} ({a.price.toFixed(2)} DT)</option>))}
+                            {articles.filter((a) => a.id !== draft.id).map((a) => (<option key={a.id} value={a.id}>{a.name} ({(a.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT)</option>))}
                           </select>
                         </div>
                       ) : (
@@ -761,12 +761,12 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                       <button
                         key={extra.id}
                         onClick={() => toggleExtra(extra.id)}
-                        title={`${extra.name} — ${extra.price.toFixed(2)} DT`}
+                        title={`${extra.name} — ${(extra.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`}
                         className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition cursor-pointer ${
                           selected ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-emerald-300'
                         }`}
                       >
-                        {extra.name} <span className={selected ? 'text-white/80' : 'text-gray-400'}>· {extra.price.toFixed(2)} DT</span>
+                        {extra.name} <span className={selected ? 'text-white/80' : 'text-gray-400'}>· {(extra.price).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
                       </button>
                     );
                   })}
@@ -817,12 +817,12 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
           <div className={cardClass}>
             <h2 className="text-sm font-bold text-gray-900 dark:text-white">Aperçu des marges</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div><span className="text-gray-400 font-semibold block mb-0.5">Prix HT</span><span className="font-bold text-gray-900 dark:text-white">{priceHT.toFixed(2)} DT</span></div>
-              <div><span className="text-gray-400 font-semibold block mb-0.5">Coût matière</span><span className="font-bold text-gray-900 dark:text-white">{recipeCostResult.cost.toFixed(2)} DT</span></div>
-              <div><span className="text-gray-400 font-semibold block mb-0.5">Marge brute</span><span className="font-bold text-gray-900 dark:text-white">{margin.grossMargin.toFixed(2)} DT</span></div>
+              <div><span className="text-gray-400 font-semibold block mb-0.5">Prix HT</span><span className="font-bold text-gray-900 dark:text-white">{(priceHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+              <div><span className="text-gray-400 font-semibold block mb-0.5">Coût matière</span><span className="font-bold text-gray-900 dark:text-white">{(recipeCostResult.cost).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
+              <div><span className="text-gray-400 font-semibold block mb-0.5">Marge brute</span><span className="font-bold text-gray-900 dark:text-white">{(margin.grossMargin).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>
               <div>
                 <span className="text-gray-400 font-semibold block mb-0.5">Taux de marge</span>
-                <span className={`font-bold ${comparison === 'inferieur' ? 'text-red-600 dark:text-red-400' : comparison === 'depasse' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>{(margin.marginRate * 100).toFixed(1)}%</span>
+                <span className={`font-bold ${comparison === 'inferieur' ? 'text-red-600 dark:text-red-400' : comparison === 'depasse' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-900 dark:text-white'}`}>{((margin.marginRate * 100)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %</span>
               </div>
             </div>
           </div>

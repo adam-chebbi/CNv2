@@ -19,7 +19,7 @@ const computeLevel = (value: number, max: number): number => {
   return 5;
 };
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 const formatCellDateLabel = (iso: string): string => {
   const label = new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', {
@@ -47,7 +47,7 @@ const buildCopyText = (t: TooltipState): string => {
     `Opérations: ${t.cell.operations}`,
     `Articles vendus: ${t.cell.itemsSold}`,
     `Vente moyenne: ${formatDT(avg)}`,
-    `% de cette semaine: ${pct.toFixed(1)}%`,
+    `% de cette semaine: ${(pct).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`,
   ].join('\n');
 };
 

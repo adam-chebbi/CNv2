@@ -56,8 +56,9 @@ const AuthForms: React.FC<{ onSignedIn: (me: Me) => void }> = ({ onSignedIn }) =
         busy={busy}
         onClick={() =>
           run(async () => {
-            if (mode === 'login') onSignedIn(await clientApi.login(f.email, f.password));
-            else if (mode === 'register') onSignedIn(await clientApi.register({ ...f, phone: f.phone || null, birthday: f.birthday || null }));
+            // Login and sign-up answer without the loyalty balance: read the full account right after.
+            if (mode === 'login') { const who = await clientApi.login(f.email, f.password); onSignedIn((await clientApi.me()) ?? who); }
+            else if (mode === 'register') { const who = await clientApi.register({ ...f, phone: f.phone || null, birthday: f.birthday || null }); onSignedIn((await clientApi.me()) ?? who); }
             else if (mode === 'forgot') { await clientApi.forgot(f.email); setSent(true); }
             else {
               await clientApi.reset(resetToken!, f.password);
@@ -135,7 +136,7 @@ export const AccountPage: React.FC<{ me: Me | null; onChange: (me: Me | null) =>
       <div className="flex items-center justify-between">
         <div>
           <p className="text-lg font-bold">Bonjour {me.firstName}</p>
-          <p className="text-sm text-gray-600">{me.loyalty.available} point(s) disponibles</p>
+          <p className="text-sm text-gray-600">{me.loyalty?.available ?? 0} point(s) disponibles</p>
         </div>
         <Btn size="sm" variant="ghost" onClick={() => void clientApi.logout().then(() => onChange(null))}><LogOut size={14} /> Déconnexion</Btn>
       </div>

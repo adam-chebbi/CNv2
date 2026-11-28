@@ -57,6 +57,7 @@ export const clientApi = {
   order: (token: string, lines: CartLineInput[], key: string) => apiPostOnce<ClientOrder>(`/client/tables/${token}/orders`, { lines }, key),
   confirm: (token: string, orderId: string, accept: boolean) => apiPost<ClientOrder>(`/client/tables/${token}/orders/${orderId}/confirm`, { accept }),
   request: (token: string, type: 'call_waiter' | 'bill') => apiPost(`/client/tables/${token}/requests`, { type }),
+  callWithoutCode: (token: string) => apiPost(`/client/tables/${token}/call`, {}),
   feedback: (rating: number, comment: string, qrToken?: string) => apiPost<{ id: string; googleReviewUrl: string | null }>('/client/feedback', { rating, comment: comment || undefined, qrToken }),
   reserve: (r: { name: string; phone: string; email?: string; date: string; time: string; people: number; comment?: string; website?: string }) =>
     apiPost<{ id: string; status: string; message: string }>('/client/reservations', r),

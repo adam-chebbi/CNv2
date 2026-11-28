@@ -42,7 +42,7 @@ const computeLevel = (value: number, max: number): number => {
   return 5;
 };
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 const formatCellDateLabel = (iso: string): string => {
   const label = new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', {

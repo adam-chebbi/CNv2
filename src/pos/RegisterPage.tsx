@@ -25,7 +25,22 @@ export const RegisterPage: React.FC = () => {
   const assets = useLoader(() => posApi.floorAssets().catch(() => []), []);
   const favorites = useLoader(() => posApi.favorites().catch(() => [] as string[]), []);
   const settings = useLoader(() => withCache('settings', () => posApi.settings()), []);
-  const [target, setTarget] = useState<OrderTarget | null>(null);
+  const [target, setTargetState] = useState<OrderTarget | null>(null);
+  // Opening a table or the counter adds a history step, so the Android / browser back button
+  // returns to the plan instead of leaving the till in the middle of service.
+  const setTarget = (next: OrderTarget | null) => {
+    if (next && !(window.history.state as { caisseOrder?: boolean } | null)?.caisseOrder) {
+      window.history.pushState({ ...(window.history.state ?? {}), caisseOrder: true }, '', window.location.href);
+    }
+    setTargetState(next);
+  };
+  useEffect(() => {
+    const onPop = () => {
+      if (!(window.history.state as { caisseOrder?: boolean } | null)?.caisseOrder) setTargetState(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   const [toast, setToast] = useState<string | null>(null);
   const [sessionPanel, setSessionPanel] = useState(false);
 
@@ -48,6 +63,16 @@ export const RegisterPage: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  useEffect(() => {
+    const onSent = (e: Event) => {
+      const n = (e as CustomEvent<number>).detail;
+      setToast(`Connexion revenue : ${n} vente${n > 1 ? 's' : ''} hors ligne envoyée${n > 1 ? 's' : ''}.`);
+      void cash.refresh();
+    };
+    window.addEventListener('cn-offline-sent', onSent);
+    return () => window.removeEventListener('cn-offline-sent', onSent);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // F3: comptoir from anywhere in the Caisse.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -62,7 +87,8 @@ export const RegisterPage: React.FC = () => {
 
   const session = cash.session;
   const back = (message?: string) => {
-    setTarget(null);
+    if ((window.history.state as { caisseOrder?: boolean } | null)?.caisseOrder) window.history.back();
+    setTargetState(null);
     void floor.reload();
     if (message) setToast(message);
   };

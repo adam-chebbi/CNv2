@@ -146,7 +146,8 @@ const sessionDetail = (s: SessionRow) => {
 
 const SELLERS = ['pos:sell', 'pos:collect', 'cash:view', 'cash:open'];
 
-cashSessionsRouter.get('/registers', requireAnyPermission(...SELLERS), asyncHandler((_req, res) => {
+// The floor (waiters, manager) only needs to know whether a register is open to send a bill to it.
+cashSessionsRouter.get('/registers', requireAnyPermission(...SELLERS, 'floor:view', 'orders:take'), asyncHandler((_req, res) => {
   const rows = db.prepare('SELECT id, name FROM cash_registers WHERE active = 1 ORDER BY created_at').all() as { id: string; name: string }[];
   const open = db.prepare("SELECT id, register_id FROM cash_sessions WHERE status = 'open'").all() as { id: string; register_id: string }[];
   res.json(rows.map((r) => ({ ...r, openSessionId: open.find((o) => o.register_id === r.id)?.id ?? null })));

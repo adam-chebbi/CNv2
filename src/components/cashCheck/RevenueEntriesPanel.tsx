@@ -34,7 +34,7 @@ interface RevenueEntriesPanelProps {
   onDelete: (id: string) => Promise<void>;
 }
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 
 const formatTime = (iso: string): string => {
   const d = new Date(iso);

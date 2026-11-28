@@ -247,13 +247,13 @@ export const QuantitySalesFormStep: React.FC<QuantitySalesFormStepProps> = ({
                           <ProductThumb article={article} />
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{article.name}</p>
-                            <p className="text-[11px] text-gray-400">{getArticleTtcPrice(article).toFixed(2)} DT / unité</p>
+                            <p className="text-[11px] text-gray-400">{(getArticleTtcPrice(article)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT / unité</p>
                           </div>
                           <QtyStepper value={row?.qty ?? 0} onChange={(v) => onSetQty(article.id, v)} />
                           {row && (
                             <div className="text-right shrink-0 min-w-[72px]">
                               <p className="text-[10px] text-gray-400 font-semibold">Total</p>
-                              <p className="text-sm font-bold text-gray-900 dark:text-white">{rowTotal.toFixed(2)} DT</p>
+                              <p className="text-sm font-bold text-gray-900 dark:text-white">{(rowTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</p>
                             </div>
                           )}
                         </div>
@@ -344,7 +344,7 @@ export const QuantitySalesFormStep: React.FC<QuantitySalesFormStepProps> = ({
                               )}
                               {discountTotal > 0 && (
                                 <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                                  − {discountTotal.toFixed(2)} DT au total
+                                  − {(discountTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT au total
                                 </p>
                               )}
                               {showErrors && issuesByKey.get(discountErrorKey) && (
@@ -447,8 +447,8 @@ export const QuantitySalesFormStep: React.FC<QuantitySalesFormStepProps> = ({
         >
           {paymentMismatch ? <AlertTriangle size={13} /> : <CheckCircle2 size={13} />}
           <span>
-            Total encaissé : <strong>{totals.paidTotal.toFixed(2)} DT</strong> — Total des ventes :{' '}
-            <strong>{totals.totalNet.toFixed(2)} DT</strong>
+            Total encaissé : <strong>{(totals.paidTotal).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</strong> — Total des ventes :{' '}
+            <strong>{(totals.totalNet).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</strong>
           </span>
         </div>
 
@@ -502,7 +502,7 @@ export const QuantitySalesFormStep: React.FC<QuantitySalesFormStepProps> = ({
           <span>
             <strong className="text-gray-800 dark:text-gray-200 font-semibold">{totals.activeProductsCount}</strong> produits •{' '}
             <strong className="text-gray-800 dark:text-gray-200 font-semibold">{totals.totalQty}</strong> unités • Total{' '}
-            <strong className="text-gray-800 dark:text-gray-200 font-semibold">{totals.totalNet.toFixed(2)} DT</strong>
+            <strong className="text-gray-800 dark:text-gray-200 font-semibold">{(totals.totalNet).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</strong>
           </span>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -587,10 +587,10 @@ export const QuantitySalesPreviewStep: React.FC<QuantitySalesPreviewStepProps> =
                 </p>
                 <p className="text-[11px] text-gray-400">
                   {row.takeawayQty > 0 && `${row.takeawayQty} à emporter • `}
-                  {discount > 0 && `− ${discount.toFixed(2)} DT remise`}
+                  {discount > 0 && `− ${(discount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT remise`}
                 </p>
               </div>
-              <span className="font-semibold text-gray-700 dark:text-gray-300">{net.toFixed(2)} DT</span>
+              <span className="font-semibold text-gray-700 dark:text-gray-300">{(net).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
             </div>
           );
         })}
@@ -607,21 +607,21 @@ export const QuantitySalesPreviewStep: React.FC<QuantitySalesPreviewStepProps> =
         </div>
         <div>
           <span className="text-gray-400 font-semibold block mb-0.5">Total remises</span>
-          <span className="font-bold text-gray-900 dark:text-white">− {totals.totalDiscount.toFixed(2)} DT</span>
+          <span className="font-bold text-gray-900 dark:text-white">− {(totals.totalDiscount).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
         </div>
         <div>
           <span className="text-gray-400 font-semibold block mb-0.5">Espèces</span>
-          <span className="font-bold text-gray-900 dark:text-white">{form.paidCash.toFixed(2)} DT</span>
+          <span className="font-bold text-gray-900 dark:text-white">{(form.paidCash).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
         </div>
         <div>
           <span className="text-gray-400 font-semibold block mb-0.5">Carte / Ticket resto</span>
           <span className="font-bold text-gray-900 dark:text-white">
-            {form.paidCard.toFixed(2)} / {form.paidRestoTicket.toFixed(2)} DT
+            {form.paidCard.toFixed(2)} / {(form.paidRestoTicket).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT
           </span>
         </div>
         <div>
           <span className="text-gray-400 font-semibold block mb-0.5">Total net</span>
-          <span className="font-bold text-emerald-600 dark:text-emerald-400">{totals.totalNet.toFixed(2)} DT</span>
+          <span className="font-bold text-emerald-600 dark:text-emerald-400">{(totals.totalNet).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span>
         </div>
       </div>
 
@@ -648,7 +648,7 @@ export const QuantitySalesPreviewStep: React.FC<QuantitySalesPreviewStepProps> =
       <div className="p-4 rounded-2xl bg-white dark:bg-[#151D2A] border border-gray-100 dark:border-gray-800 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="text-xs text-gray-500 dark:text-gray-400">
           <span className="font-bold text-gray-900 dark:text-white">{activeRows.length}</span> produits •{' '}
-          <span className="font-bold text-gray-900 dark:text-white">{totals.totalNet.toFixed(2)} DT</span> au total
+          <span className="font-bold text-gray-900 dark:text-white">{(totals.totalNet).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span> au total
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
           <button onClick={onBackToForm} disabled={isSaving} className={`${secondaryButtonClass} flex-1 sm:flex-none`}>

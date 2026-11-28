@@ -11,7 +11,7 @@ interface ObjectivePickerProps {
   onClose: () => void;
 }
 
-const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatDT = (v: number): string => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 const roundToTen = (v: number): number => Math.max(10, Math.round(v / 10) * 10);
 
 const prefersReducedMotion = (): boolean =>

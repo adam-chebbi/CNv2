@@ -273,6 +273,17 @@ export const parentOf = (tab: string): MenuItem | undefined => {
   return undefined;
 };
 
+/** Whether the open screen may be shown to this person (deep links included). Data is always
+ *  refused by the server; this keeps people from landing on an empty module that looks real. */
+export const screenAllowed = (tab: string, sub: string, hasPermission: (k: string) => boolean): boolean => {
+  if (tab === HOME_TAB || tab === 'account_sessions') return true;
+  if (tab === 'settings') return hasPermission('settings:manage');
+  const item = parentOf(tab);
+  if (!item) return true;
+  const subItem = sub ? item.subItems?.find((x) => x.id === sub) : undefined;
+  return subItem ? subAllowedBy(hasPermission)(subItem) : itemVisibleBy(hasPermission)(item);
+};
+
 /** Title of the open screen, for the header. */
 export const screenTitle = (tab: string, sub: string): string => {
   if (tab === HOME_TAB) return 'Accueil';

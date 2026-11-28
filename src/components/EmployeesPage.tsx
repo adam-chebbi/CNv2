@@ -94,7 +94,7 @@ const STATUS_STYLES: Record<EmployeeStatus, string> = {
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const MAX_DOC_BYTES = 5 * 1024 * 1024;
 
-const formatAmount = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} DT`;
+const formatAmount = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`;
 const getInitials = (name: string): string =>
   name.trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || '—';
 

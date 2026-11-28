@@ -539,6 +539,12 @@ export const serializeLine = (l: LineRow) => ({
   vatRate: l.vat_rate,
   prepDestination: l.prep_destination,
   prepStatus: l.prep_status,
+  // A cancellation asked and not decided yet (the line or its whole send), shown on the line.
+  cancellationRequested: Boolean(
+    db
+      .prepare("SELECT 1 FROM cancellation_requests WHERE status = 'pending' AND ((target_type = 'line' AND target_id = ?) OR (target_type = 'order' AND target_id = ?)) LIMIT 1")
+      .get(l.id, l.order_id)
+  ),
   responsibleWaiter: l.responsible_waiter_name,
   status: l.status,
   sentToPrepAt: l.sent_to_prep_at,
@@ -593,6 +599,7 @@ export const saleDetail = (saleId: string) => {
     serviceType: sale.service_type,
     visitId: sale.visit_id,
     tableName: sale.table_name,
+    covers: sale.visit_id ? ((db.prepare('SELECT covers FROM visits WHERE id = ?').get(sale.visit_id) as { covers: number | null } | undefined)?.covers ?? null) : null,
     customerId: sale.customer_id,
     sessionId: sale.session_id,
     manualDiscount: sale.manual_discount_json ? JSON.parse(sale.manual_discount_json) : null,
