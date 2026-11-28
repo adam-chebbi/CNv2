@@ -66,6 +66,9 @@ test('a QR order waits for the team: nothing prepared, nothing consumed', async 
   assert.ok(actions.body.some((a: { kind: string; refId: string }) => a.kind === 'qr_order' && a.refId === sent.body.id));
   const floor = await waiter.get('/api/pos/floor');
   assert.equal(floor.body.tables.find((t: { id: string }) => t.id === tableId).pendingOrders, 1);
+  // The staff notification (and its sound) for a new QR order.
+  const notes = await waiter.get('/api/pos/my-notifications');
+  assert.ok(notes.body.items.some((i: { id: string; kind: string }) => i.kind === 'qr_order' && i.id === `qr:${sent.body.id}`));
 
   const accepted = await waiter.post(`/api/pos/orders/${sent.body.id}/accept`);
   assert.equal(accepted.body.status, 'validated');

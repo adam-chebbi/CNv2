@@ -442,7 +442,21 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
   const seeAll = canSeeAllTables(user);
   const mine = assignedTableIds(user.id);
   const isMine = (tableId: string | null, waiterId: string | null) => seeAll || waiterId === user.id || (tableId !== null && mine.has(tableId));
-  const items: { id: string; kind: 'ready' | 'call_waiter' | 'bill' | 'cancel_approved' | 'cancel_rejected'; tableName: string | null; text: string; at: string }[] = [];
+  const items: { id: string; kind: 'qr_order' | 'ready' | 'call_waiter' | 'bill' | 'cancel_approved' | 'cancel_rejected'; tableName: string | null; text: string; at: string }[] = [];
+
+  // New orders sent from a table's QR code, waiting for a member of staff to validate them.
+  if (hasPermission(user, 'floor:view') || hasPermission(user, 'orders:take') || hasPermission(user, 'orders:validate')) {
+    const qrOrders = db
+      .prepare(
+        `SELECT o.id, o.order_number, o.created_at, o.sent_total_mil, v.table_id, v.primary_waiter_id, t.name AS table_name
+         FROM pos_orders o JOIN visits v ON v.id = o.visit_id JOIN dining_tables t ON t.id = v.table_id
+         WHERE o.channel = 'qr' AND o.status = 'pending_validation'`
+      )
+      .all() as { id: string; order_number: number; created_at: string; sent_total_mil: number; table_id: string; primary_waiter_id: string | null; table_name: string }[];
+    qrOrders.filter((o) => isMine(o.table_id, o.primary_waiter_id)).forEach((o) =>
+      items.push({ id: `qr:${o.id}`, kind: 'qr_order', tableName: o.table_name, at: o.created_at, text: `Nouvelle commande QR n°${o.order_number} — ${formatDt(o.sent_total_mil)}` })
+    );
+  }
 
   if (hasPermission(user, 'floor:view') || hasPermission(user, 'orders:take')) {
     const ready = db
@@ -467,11 +481,12 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
       .prepare("SELECT c.id, c.created_at, c.press_count, c.table_id, t.name AS table_name FROM table_calls c JOIN dining_tables t ON t.id = c.table_id WHERE c.status = 'open'")
       .all() as { id: string; created_at: string; press_count: number; table_id: string; table_name: string }[];
     tableCalls.filter((c) => isMine(c.table_id, null)).forEach((c) =>
-      items.push({ id: `tc:${c.id}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.press_count > 1 ? ` (${c.press_count} fois)` : '') })
+      // The press count is part of the id, so pressing the button again rings again.
+      items.push({ id: `tc:${c.id}:${c.press_count}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.press_count > 1 ? ` (${c.press_count} fois)` : '') })
     );
     calls.filter((c) => isMine(c.table_id, c.primary_waiter_id)).forEach((c) =>
       items.push({
-        id: `sr:${c.id}`, kind: c.type, tableName: c.table_name, at: c.created_at,
+        id: `sr:${c.id}:${c.press_count}`, kind: c.type, tableName: c.table_name, at: c.created_at,
         text: (c.type === 'bill' ? 'Addition demandée' : 'Appel serveur') + (c.press_count > 1 ? ` (${c.press_count} fois)` : ''),
       })
     );
