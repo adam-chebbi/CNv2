@@ -19,7 +19,7 @@ export const CancellationDecision: React.FC<{ id: string; onClose: () => void }>
   const [stockNote, setStockNote] = useState('');
   const { busy, error, run } = useAction();
   const request = list.data?.find((c) => c.id === id);
-  const prepared = request?.prepStatusAtRequest && !['none', 'to_prepare'].includes(request.prepStatusAtRequest);
+  const prepared = request?.preparedNow ?? (request?.prepStatusAtRequest && !['none', 'to_prepare'].includes(request.prepStatusAtRequest));
   return (
     <Modal
       title="Décision d'annulation"
@@ -30,7 +30,7 @@ export const CancellationDecision: React.FC<{ id: string; onClose: () => void }>
             <Btn variant="danger" busy={busy} disabled={note.trim().length < 2} onClick={() => run(async () => { await posApi.rejectCancellation(id, note.trim()); onClose(); })}>
               Refuser
             </Btn>
-            <Btn variant="primary" busy={busy} onClick={() => run(async () => { await posApi.approveCancellation(id, { note: note.trim() || undefined, stockTreatment: treatment || undefined, stockNote: stockNote.trim() || undefined }); onClose(); })}>
+            <Btn variant="primary" busy={busy} disabled={Boolean(prepared) && !treatment} onClick={() => run(async () => { await posApi.approveCancellation(id, { note: note.trim() || undefined, stockTreatment: treatment || undefined, stockNote: stockNote.trim() || undefined }); onClose(); })}>
               Accepter
             </Btn>
           </>

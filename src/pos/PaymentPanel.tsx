@@ -120,6 +120,9 @@ const DiscountBox: React.FC<{ sale: SaleDetail; onChange: (s: SaleDetail) => voi
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
+  const { hasPermission } = useAuth();
+  // Whoever sets the discount ceiling may offer the whole ticket in one tap.
+  const canOffer = hasPermission('pos:settings');
   if (sale.status !== 'open' || sale.paidMil > 0) return null;
   const parsed = kind === 'percent' ? Math.round(Number(value.replace(',', '.')) * 100) : parseDtInput(value) ?? 0;
   return (
@@ -150,6 +153,22 @@ const DiscountBox: React.FC<{ sale: SaleDetail; onChange: (s: SaleDetail) => voi
           }
         >
           <ErrorNote message={error} />
+          {canOffer && (
+            <Btn
+              className="w-full"
+              busy={busy}
+              onClick={() => run(async () => { onChange(await posApi.manualDiscount(sale.id, { kind: 'percent', value: 10000, reason: reason.trim() || 'Offert par la maison' })); setOpen(false); })}
+            >
+              <Gift size={16} /> Offrir tout le ticket
+            </Btn>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {['Client habitué', 'Attente trop longue', 'Erreur de commande', 'Offert par la maison'].map((r) => (
+              <button key={r} onClick={() => setReason(r)} className={cx('min-h-[40px] px-3 rounded-full border text-xs font-semibold', reason === r ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200')}>
+                {r}
+              </button>
+            ))}
+          </div>
           <div className="grid grid-cols-2 gap-2">
             {(['percent', 'fixed'] as const).map((k) => (
               <button key={k} onClick={() => setKind(k)} className={cx('min-h-[44px] rounded-xl border text-sm font-semibold', kind === k ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200')}>

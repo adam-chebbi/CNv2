@@ -207,7 +207,10 @@ export const assertManualDiscountAllowed = (
   if (!user.isSuperAdmin && !user.permissions.includes('pos:discount')) throw new ApiError(403, "Vous n'avez pas la permission d'appliquer une remise.");
   if (!manual.reason?.trim()) throw new ApiError(400, 'Une remise manuelle doit avoir un motif.');
   const capPercent = Number(getPosSetting('manual_discount_max_percent', String(POS_SETTING_DEFAULTS.manualDiscountMaxPercent)));
-  if (subtotalMil > 0 && appliedMil > Math.round((subtotalMil * capPercent) / 100)) {
+  // The ceiling binds the team; whoever sets it (direction, pos:settings) may offer a whole ticket
+  // (« offert », tournée du patron) — always journalled with its reason.
+  const setsTheCeiling = user.isSuperAdmin || user.permissions.includes('pos:settings');
+  if (!setsTheCeiling && subtotalMil > 0 && appliedMil > Math.round((subtotalMil * capPercent) / 100)) {
     throw new ApiError(403, `La remise dépasse le plafond autorisé (${capPercent} % du ticket).`);
   }
 };

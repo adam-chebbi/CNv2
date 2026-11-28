@@ -128,9 +128,12 @@ export const StockLossesPage: React.FC<StockLossesPageProps> = ({
     else if (Number.isNaN(qtyNum) || qtyNum <= 0) list.push({ field: 'quantity', message: 'La quantité doit être un nombre supérieur à 0.' });
     if (!form.dateTime) list.push({ field: 'dateTime', message: 'La date et l\'heure sont obligatoires.' });
     if (!form.performedBy) list.push({ field: 'performedBy', message: "L'employé ayant effectué l'opération est obligatoire." });
-    if (product?.lotTracked && !form.lotId) list.push({ field: 'lotId', message: 'Veuillez sélectionner le lot concerné pour ce produit.' });
+    // A lot is asked only when this zone actually has lots of the product; otherwise the loss is
+    // recorded without one (stock bought before lots were tracked, or never received by lot).
+    const zoneLots = product ? lots.filter((l) => l.productId === product.id && l.zone === form.zone) : [];
+    if (product?.lotTracked && zoneLots.length > 0 && !form.lotId) list.push({ field: 'lotId', message: 'Veuillez sélectionner le lot concerné pour ce produit.' });
     return list;
-  }, [form, product]);
+  }, [form, product, lots]);
 
   const issuesByField = new Map(issues.map((i) => [i.field, i.message]));
   const showErrors = hasAttemptedVerify;
@@ -463,7 +466,12 @@ export const StockLossesPage: React.FC<StockLossesPageProps> = ({
                   )}
                 </div>
 
-                {product?.lotTracked && (
+                {product?.lotTracked && lots.every((l) => l.productId !== product.id || l.zone !== form.zone) && (
+                  <p className="sm:col-span-2 text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-xl p-2.5">
+                    Aucun lot enregistré pour ce produit dans « {form.zone} » : la perte sera retirée du stock sans lot.
+                  </p>
+                )}
+                {product?.lotTracked && lots.some((l) => l.productId === product.id && l.zone === form.zone) && (
                   <div className="sm:col-span-2">
                     <label className={labelClass}>Lot concerné * (zone : {form.zone})</label>
                     <select

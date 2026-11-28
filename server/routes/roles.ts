@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -242,9 +243,12 @@ rolesRouter.get(
   })
 );
 
-export const assertRoleExists = (roleId: string): void => {
-  const role = db.prepare('SELECT id FROM roles WHERE id = ?').get(roleId);
+// Only a Super Admin can make someone Super Admin: otherwise anyone with roles:manage could create an
+// account above themselves that they can no longer change or deactivate.
+export const assertRoleExists = (roleId: string, actor: { isSuperAdmin: boolean }): void => {
+  const role = db.prepare('SELECT id, is_system FROM roles WHERE id = ?').get(roleId) as { id: string; is_system: number } | undefined;
   if (!role) throw new ApiError(400, 'Rôle introuvable.');
+  if (role.is_system === 1 && !actor.isSuperAdmin) throw new ApiError(403, 'Seul le Super Admin peut donner le rôle Super Admin.');
 };
 
 // Case-insensitive — "Sami@CafeNoir.tn" and "sami@cafenoir.tn" must be treated as the same login
@@ -274,12 +278,20 @@ rolesRouter.post(
     if (!existing) throw notFound('Utilisateur');
     assertCanModifySuperAdminTarget(req.user!, existing.id);
 
-    db.prepare(
-      'UPDATE users SET password_hash = ?, must_change_password = 1, failed_login_attempts = 0, locked_until = NULL, password_updated_at = ? WHERE id = ?'
-    ).run(hashPassword(existing.cin), new Date().toISOString(), existing.id);
+    // A random temporary password (not the CIN, which colleagues know), and every open session ends:
+    // a lost or stolen phone is logged out at once and cannot pick the new password itself.
+    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    const temporaryPassword = Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join('');
+    const now = new Date().toISOString();
+    db.transaction(() => {
+      db.prepare(
+        'UPDATE users SET password_hash = ?, must_change_password = 1, failed_login_attempts = 0, locked_until = NULL, password_updated_at = ? WHERE id = ?'
+      ).run(hashPassword(temporaryPassword), now, existing.id);
+      db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(now, existing.id);
+    })();
 
-    recordActivity('Rôles & permissions', 'Modification', `Mot de passe réinitialisé — ${existing.full_name}.`, req.user!.fullName);
-    res.status(204).end();
+    recordActivity('Rôles & permissions', 'Modification', `Mot de passe réinitialisé — ${existing.full_name} (toutes ses sessions fermées).`, req.user!.fullName);
+    res.json({ temporaryPassword });
   })
 );
 
@@ -315,7 +327,7 @@ rolesRouter.put(
 
     const body = userUpdateSchema.parse(req.body);
     if (body.roleId !== undefined) {
-      assertRoleExists(body.roleId);
+      assertRoleExists(body.roleId, req.user!);
       assertNotLastSuperAdmin(req.params.id);
     }
     if (body.email !== undefined || body.phone !== undefined) {

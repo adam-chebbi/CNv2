@@ -105,6 +105,9 @@ const serialize = (r: RequestRow) => ({
   description: r.description,
   amountMil: r.amount_mil,
   prepStatusAtRequest: r.prep_status_at_request,
+  // The state now (the station may have started the item since the request): the decision dialog
+  // asks for a treatment exactly when the server will require one.
+  preparedNow: r.status === 'pending' ? (() => { try { return resolveTarget(r.target_type, r.target_id).lines.some((l) => isPrepared(l.prep_status)); } catch { return false; } })() : null,
   reason: r.reason,
   status: r.status,
   requester: r.requester_name,

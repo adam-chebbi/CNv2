@@ -1024,6 +1024,9 @@ export default function App() {
                   onMarkAlertUnread={handleMarkAlertUnread}
                 />
               </Suspense>
+            ) : activeTab === 'sales_mgmt' && (activeSubItem === 'sales' || activeSubItem === '') ? (
+              // The takings come from the till's tickets: one source of truth for the money.
+              <PosModule subId="pos_sales_report" section="pos_admin" />
             ) : activeTab === 'sales' ? (
               <SalesPage
                 onNavigateToDashboard={() => {

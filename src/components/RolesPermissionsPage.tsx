@@ -321,7 +321,7 @@ const RolesTab: React.FC<{ groups: PermissionModuleGroup[]; roles: Role[]; onCha
 // the Super Admin already just typed and the user already knows. Still a confirm-required modal
 // (not a dismissible toast) so the rule — CIN as temporary password, forced change on next login —
 // is clearly acknowledged rather than easy to miss.
-const PasswordRuleConfirmation: React.FC<{ title: string; fullName: string; onConfirm: () => void }> = ({ title, fullName, onConfirm }) => (
+const PasswordRuleConfirmation: React.FC<{ title: string; fullName: string; temporaryPassword?: string; onConfirm: () => void }> = ({ title, fullName, temporaryPassword, onConfirm }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in duration-150" onClick={onConfirm}>
     <div className="w-full max-w-sm bg-white dark:bg-[#151D2A] rounded-2xl shadow-xl border border-gray-100 dark:border-gray-800 p-5 space-y-4 text-center" onClick={(e) => e.stopPropagation()}>
       <div className="w-11 h-11 mx-auto rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
@@ -329,11 +329,21 @@ const PasswordRuleConfirmation: React.FC<{ title: string; fullName: string; onCo
       </div>
       <div>
         <h3 className="text-sm font-bold text-gray-900 dark:text-white">{title}</h3>
-        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
-          <strong className="text-gray-700 dark:text-gray-300">{fullName}</strong> peut se connecter avec son numéro
-          CIN comme identifiant et comme mot de passe temporaire. Un changement de mot de passe lui sera demandé dès
-          sa première connexion.
-        </p>
+        {temporaryPassword ? (
+          <div className="mt-1.5 space-y-2">
+            <p className="text-xs text-gray-600">
+              <strong className="text-gray-800">{fullName}</strong> a été déconnecté de tous ses appareils. Donnez-lui ce mot de passe temporaire (identifiant : son CIN). Il en choisira un nouveau à la connexion.
+            </p>
+            <p className="text-2xl font-black tracking-[0.2em] text-gray-900 bg-gray-50 border border-gray-200 rounded-xl py-3 select-all">{temporaryPassword}</p>
+            <p className="text-[11px] text-gray-500">Il ne sera plus affiché après fermeture.</p>
+          </div>
+        ) : (
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+            <strong className="text-gray-700 dark:text-gray-300">{fullName}</strong> peut se connecter avec son numéro
+            CIN comme identifiant et comme mot de passe temporaire. Un changement de mot de passe lui sera demandé dès
+            sa première connexion.
+          </p>
+        )}
       </div>
       <button onClick={onConfirm} className={`${primaryButtonClass} w-full`}>
         <Check size={14} />
@@ -354,7 +364,7 @@ const UsersTab: React.FC<{ roles: Role[]; users: RbacUser[]; onChanged: () => Pr
   const [savingRoleForId, setSavingRoleForId] = useState<string | null>(null);
   const [resettingId, setResettingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [passwordNotice, setPasswordNotice] = useState<{ title: string; fullName: string } | null>(null);
+  const [passwordNotice, setPasswordNotice] = useState<{ title: string; fullName: string; temporaryPassword?: string } | null>(null);
   const [rightsFor, setRightsFor] = useState<RbacUser | null>(null);
 
   const roleNameById = useMemo(() => new Map(roles.map((r) => [r.id, r.name])), [roles]);
@@ -374,11 +384,11 @@ const UsersTab: React.FC<{ roles: Role[]; users: RbacUser[]; onChanged: () => Pr
   };
 
   const handleResetPassword = async (user: RbacUser) => {
-    if (!window.confirm(`Réinitialiser le mot de passe de « ${user.fullName} » ? Son mot de passe temporaire redeviendra son numéro CIN.`)) return;
+    if (!window.confirm(`Réinitialiser le mot de passe de « ${user.fullName} » ? Il sera déconnecté de tous ses appareils et recevra un mot de passe temporaire.`)) return;
     setResettingId(user.id);
     try {
-      await resetRbacUserPassword(user.id);
-      setPasswordNotice({ title: 'Mot de passe réinitialisé', fullName: user.fullName });
+      const { temporaryPassword } = await resetRbacUserPassword(user.id);
+      setPasswordNotice({ title: 'Mot de passe réinitialisé', fullName: user.fullName, temporaryPassword });
       await onChanged();
     } catch (err) {
       window.alert(err instanceof ApiError ? err.message : 'Une erreur est survenue.');
@@ -408,6 +418,7 @@ const UsersTab: React.FC<{ roles: Role[]; users: RbacUser[]; onChanged: () => Pr
         <PasswordRuleConfirmation
           title={passwordNotice.title}
           fullName={passwordNotice.fullName}
+          temporaryPassword={passwordNotice.temporaryPassword}
           onConfirm={() => setPasswordNotice(null)}
         />
       )}

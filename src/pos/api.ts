@@ -458,6 +458,7 @@ export interface Cancellation {
   description: string;
   amountMil: number;
   prepStatusAtRequest: PrepStatus | null;
+  preparedNow?: boolean | null;
   reason: string;
   status: 'pending' | 'approved' | 'rejected';
   requester: string;

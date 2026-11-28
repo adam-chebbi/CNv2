@@ -100,7 +100,7 @@ hrRouter.post('/employees', requirePermission('hr:manage'), asyncHandler((req, r
   if (duplicate) throw new ApiError(409, `Ce numéro CIN est déjà utilisé par ${getEmployeeFullName(duplicate)}.`);
 
   if (body.account) {
-    assertRoleExists(body.account.roleId);
+    assertRoleExists(body.account.roleId, req.user!);
     const cinTaken = db.prepare('SELECT id FROM users WHERE cin = ?').get(body.cinNumber);
     if (cinTaken) throw new ApiError(409, 'Un compte de connexion existe déjà avec ce numéro CIN.');
     if (body.account.email) {
