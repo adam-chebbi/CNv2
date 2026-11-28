@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@playwright/mcp@0.0.84", "--isolated", "--browser", "chromium", "--viewport-size", "1280x800",
+               "--allowed-origins", "https://testv2-d2.cafenoir.tn", "--block-service-workers", "--output-dir", "qa-reports/_mcp"]
+    }
+  }
+}

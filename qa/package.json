@@ -1,0 +1,10 @@
+{
+  "name": "cafenoir-qa",
+  "private": true,
+  "type": "module",
+  "description": "Quality department tooling for the Café Noir new-design preview (testv2-d2 only)",
+  "dependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "playwright": "1.64.1"
+  }
+}
