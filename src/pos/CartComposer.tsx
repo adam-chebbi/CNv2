@@ -1,5 +1,5 @@
 import React, { useMemo, useState, type RefObject } from 'react';
-import { Minus, Plus, Search, ShoppingCart, Star, Trash2 } from 'lucide-react';
+import { CakeSlice, Coffee, CupSoda, GlassWater, IceCreamCone, Leaf, Minus, Plus, Sandwich, Search, ShoppingCart, Star, Trash2, UtensilsCrossed, Wine } from 'lucide-react';
 import type { CartLineInput, PricedArticle, PricingCatalog } from '../data/pricing';
 import { priceLine } from '../data/pricing';
 import type { PosCatalog } from './api';
@@ -132,6 +132,21 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('') || name.slice(0, 2).toUpperCase();
 
+// A picture that explains the product when it has no photo: an icon of its family (coffee, juice,
+// pastry…), recognisable from a distance and by people who read French with difficulty.
+const familyIcon = (name: string, category: string): React.ComponentType<{ size?: number; className?: string }> => {
+  const t = fold(`${category} ${name}`);
+  if (/the|infusion|menthe|pignon/.test(t)) return Leaf;
+  if (/glace|ice cream|sorbet/.test(t)) return IceCreamCone;
+  if (/jus|citronnade|smoothie|soda|boga|gazeuse|glace/.test(t)) return CupSoda;
+  if (/eau|water|safia|melliti/.test(t)) return GlassWater;
+  if (/cafe|express|capucin|direct|cappuccino|latte|turc|noisette|creme/.test(t)) return Coffee;
+  if (/crepe|gateau|patisserie|viennoiserie|croissant|cake|dessert|makroudh|zlabia/.test(t)) return CakeSlice;
+  if (/sandwich|chapati|baguette|panini|burger|tacos/.test(t)) return Sandwich;
+  if (/vin|biere|alcool/.test(t)) return Wine;
+  return UtensilsCrossed;
+};
+
 export const ProductGrid: React.FC<{
   catalog: PosCatalog;
   onAdd: (line: CartLineInput) => void;
@@ -234,7 +249,14 @@ export const ProductGrid: React.FC<{
                     {a.imageUrl ? (
                       <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('w-full h-full object-cover', off && 'grayscale opacity-60')} />
                     ) : (
-                      <span className="w-full h-full flex items-center justify-center text-2xl font-bold text-gray-700/70">{initials(a.name)}</span>
+                      (() => {
+                        const FamilyIcon = familyIcon(a.name, a.category);
+                        return (
+                          <span className="w-full h-full flex items-center justify-center text-gray-700/60" title={initials(a.name)}>
+                            <FamilyIcon size={40} />
+                          </span>
+                        );
+                      })()
                     )}
                   </span>
                 )}

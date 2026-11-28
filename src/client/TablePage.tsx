@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, ChevronRight, Heart, Info, KeyRound, Receipt, ShoppingBag, Star, UserRound } from 'lucide-react';
+import { Bell, ChevronRight, Coffee, Heart, Info, KeyRound, Receipt, ShoppingBag, Star, UserRound } from 'lucide-react';
 import { computeCart, type CartLineInput, type PricedArticle } from '../data/pricing';
 import { formatDt } from '../data/money';
 import { newIdempotencyKey } from '../hooks/usePosEvents';
@@ -211,7 +211,7 @@ export const TablePage: React.FC<{ token: string; me: Me | null }> = ({ token, m
             {shown.map((a) => (
               <li key={a.id}>
                 <button onClick={() => setSheet(a)} className={cx('w-full flex items-center gap-3 rounded-2xl bg-white border border-gray-200 p-3 text-left', a.availability !== 'available' && 'opacity-60')}>
-                  {a.imageUrl ? <img src={a.imageUrl} alt="" className="w-16 h-16 rounded-xl object-cover" /> : <span className="w-16 h-16 rounded-xl bg-amber-50" />}
+                  {a.imageUrl ? <img src={a.imageUrl} alt="" loading="lazy" className="w-16 h-16 rounded-xl object-cover" /> : <span className="w-16 h-16 shrink-0 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center"><Coffee size={26} /></span>}
                   <span className="flex-1 min-w-0">
                     <span className="block font-semibold">{a.name}</span>
                     {a.description && <span className="block text-xs text-gray-500 truncate">{a.description}</span>}
