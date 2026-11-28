@@ -123,7 +123,8 @@ const updateLines = (lineIds: string[], to: PrepStatus, actor: { id: string; ful
     changed += 1;
   });
   if (changed > 0) {
-    recordActivity('Préparation', 'État', `${changed} ligne(s) → ${to}`, actor.fullName, { userId: actor.id, after: { lineIds, status: to } });
+    const toLabel: Record<string, string> = { to_prepare: 'À préparer', in_progress: 'En préparation', ready: 'Prêt', served: 'Servi', none: '—' };
+    recordActivity('Préparation', 'État', `${changed} ligne(s) → ${toLabel[to] ?? to}`, actor.fullName, { userId: actor.id, after: { lineIds, status: to } });
   }
   return changed;
 };
@@ -155,13 +156,13 @@ prepRouter.get('/prep-ready', requireAnyPermission('floor:view', 'pos:sell'), as
   const mine = assignedTableIds(req.user!.id);
   const rows = db
     .prepare(
-      `SELECT l.id, l.display_name, l.quantity, l.ready_at, t.name AS table_name, v.table_id
+      `SELECT l.id, l.display_name, l.quantity, l.ready_at, l.instruction, t.name AS table_name, v.table_id
        FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id
        LEFT JOIN visits v ON v.id = o.visit_id LEFT JOIN dining_tables t ON t.id = v.table_id
        WHERE l.prep_status = 'ready' AND l.status = 'active' ORDER BY l.ready_at`
     )
-    .all() as { id: string; display_name: string; quantity: number; ready_at: string; table_name: string | null; table_id: string | null }[];
-  res.json(rows.filter((r) => seeAll || (r.table_id !== null && mine.has(r.table_id))).map((r) => ({ id: r.id, name: r.display_name, quantity: r.quantity, readyAt: r.ready_at, tableName: r.table_name, tableId: r.table_id })));
+    .all() as { id: string; display_name: string; quantity: number; ready_at: string; instruction: string | null; table_name: string | null; table_id: string | null }[];
+  res.json(rows.filter((r) => seeAll || (r.table_id !== null && mine.has(r.table_id))).map((r) => ({ id: r.id, name: r.display_name, quantity: r.quantity, readyAt: r.ready_at, instruction: r.instruction, tableName: r.table_name, tableId: r.table_id })));
 }));
 
 // --- Recall and statistics (amélioration 06) -------------------------------------------------------

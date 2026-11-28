@@ -33,7 +33,7 @@ const OfferForm: React.FC<{ initial?: Discount; onClose: () => void; onSaved: ()
     });
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   return (
-    <Modal title={initial ? 'Modifier l’offre' : 'Nouvelle offre'} wide onClose={onClose} footer={<><Btn onClick={onClose}>Annuler</Btn><Btn variant="primary" busy={busy} disabled={!d.name.trim() || !value || value <= 0} onClick={save}>Enregistrer</Btn></>}>
+    <Modal title={initial ? 'Modifier l’offre' : 'Nouvelle offre'} wide onClose={onClose} footer={<>{(!d.name.trim() || !value || value <= 0) && <p className="basis-full text-xs text-amber-800">{!d.name.trim() ? 'Donnez un nom à l’offre.' : 'Indiquez la valeur de la réduction.'}</p>}<Btn onClick={onClose}>Annuler</Btn><Btn variant="primary" busy={busy} disabled={!d.name.trim() || !value || value <= 0} onClick={save}>Enregistrer</Btn></>}>
       <ErrorNote message={error} />
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="Nom affiché sur le ticket"><input className={inputCls} value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} placeholder="Happy hour" /></Field>

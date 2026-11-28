@@ -192,7 +192,7 @@ const ReorderTab: React.FC = () => {
                   <td className="text-right tabular-nums">{qty(x.stock)} {x.unit}</td>
                   <td className="text-right tabular-nums">{qty(x.need)}</td>
                   <td className="text-right tabular-nums">{x.onOrder ? qty(x.onOrder) : '—'}</td>
-                  <td className={cx('text-right tabular-nums', x.daysLeft !== null && x.daysLeft <= 2 && 'text-red-700 font-semibold')}>{x.daysLeft ?? '—'}</td>
+                  <td className={cx('text-right tabular-nums', x.daysLeft !== null && x.daysLeft <= 2 && 'text-red-700 font-semibold')}>{x.daysLeft === null ? '—' : x.daysLeft > 365 ? 'Plus d’un an' : `${x.daysLeft} j`}</td>
                   <td>
                     {edit?.id === x.productId ? (
                       <span className="flex gap-1">

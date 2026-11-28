@@ -238,19 +238,36 @@ export const FloorPage: React.FC = () => {
               <Empty>Rien en attente.</Empty>
             ) : (
               <ul className="space-y-2">
-                {ready.data!.map((l) => (
-                  <li key={l.id} className="flex items-center gap-2 text-sm">
-                    <span className="flex-1">
-                      <strong>{l.tableName ?? 'Comptoir'}</strong> — {l.quantity} × {l.name}
-                      <span className="block text-xs text-gray-500">prêt à {time(l.readyAt)}</span>
-                    </span>
-                    {hasPermission('prep:update') && (
-                      <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.prepLine(l.id, 'served'); await ready.reload(); })}>
-                        Servi
-                      </Btn>
-                    )}
-                  </li>
-                ))}
+                {[...new Set(ready.data!.map((l) => l.tableName ?? 'Comptoir'))].map((table) => {
+                  const items = ready.data!.filter((l) => (l.tableName ?? 'Comptoir') === table);
+                  const sameDay = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+                  return (
+                    <li key={table} className="rounded-xl border border-gray-100 p-2 space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <strong className="flex-1 text-sm">{table}</strong>
+                        {hasPermission('prep:update') && items.length > 1 && (
+                          <Btn size="sm" busy={busy} onClick={() => run(async () => { for (const l of items) await posApi.prepLine(l.id, 'served'); await ready.reload(); })}>
+                            Tout servir
+                          </Btn>
+                        )}
+                      </div>
+                      {items.map((l) => (
+                        <div key={l.id} className="flex items-center gap-2 text-sm">
+                          <span className="flex-1 min-w-0">
+                            {l.quantity} × {l.name}
+                            {l.instruction && <span className="block text-xs font-semibold text-orange-700" dir="auto">« {l.instruction} »</span>}
+                            <span className="block text-xs text-gray-500">prêt {sameDay(l.readyAt) ? `à ${time(l.readyAt)}` : `le ${new Date(l.readyAt).toLocaleDateString('fr-FR')}`}</span>
+                          </span>
+                          {hasPermission('prep:update') && (
+                            <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.prepLine(l.id, 'served'); await ready.reload(); })}>
+                              Servi
+                            </Btn>
+                          )}
+                        </div>
+                      ))}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>

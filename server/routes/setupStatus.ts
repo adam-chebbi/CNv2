@@ -26,7 +26,7 @@ interface Item {
 
 const n = (sql: string, ...args: unknown[]): number => (db.prepare(sql).get(...args) as { n: number }).n;
 
-export const computeSetupStatus = (): Item[] => {
+export const computeSetupStatus = (currentHost?: string): Item[] => {
   const settings = readPosSettings();
   const items: Item[] = [];
 
@@ -65,7 +65,16 @@ export const computeSetupStatus = (): Item[] => {
 
   const unchecked = (db.prepare('SELECT name FROM dining_tables WHERE archived_at IS NULL AND qr_checked_at IS NULL ORDER BY name').all() as { name: string }[]).map((r) => r.name);
   items.push({ id: 'qr', label: 'QR codes imprimés et vérifiés', status: tables && unchecked.length === 0 ? 'ok' : 'todo', detail: `${tables - unchecked.length}/${tables} vérifié(s)`, screen: 'Plan de salle & QR codes', list: unchecked });
-  items.push({ id: 'public-url', label: "Adresse publique (QR codes)", status: settings.publicAppUrl ? 'ok' : 'todo', detail: settings.publicAppUrl || 'Non renseignée', screen: 'Paramètres caisse' });
+  // A QR code that leads to another site (a copied database, a moved domain) is worse than none.
+  const urlHost = (() => { try { return settings.publicAppUrl ? new URL(settings.publicAppUrl).host : ''; } catch { return ''; } })();
+  const otherSite = Boolean(urlHost && currentHost && urlHost !== currentHost && !/^(localhost|127\.0\.0\.1)(:|$)/.test(currentHost));
+  items.push({
+    id: 'public-url',
+    label: 'Adresse publique (QR codes)',
+    status: !settings.publicAppUrl ? 'todo' : otherSite ? 'check' : 'ok',
+    detail: otherSite ? `${settings.publicAppUrl} : ce n’est pas l’adresse de ce site (${currentHost}). Les QR codes imprimés mèneraient ailleurs.` : settings.publicAppUrl || 'Non renseignée',
+    screen: 'Paramètres caisse',
+  });
 
   const articles = [...loadPricingCatalog().articles.values()].filter((a) => a.availability !== 'hidden');
   const byDest = { kitchen: 0, bar: 0, none: 0 } as Record<string, number>;
@@ -99,7 +108,7 @@ export const computeSetupStatus = (): Item[] => {
   return items;
 };
 
-setupStatusRouter.get('/setup-status', requireAnyPermission('pos:settings', 'roles:manage'), asyncHandler((_req, res) => {
-  const items = computeSetupStatus();
+setupStatusRouter.get('/setup-status', requireAnyPermission('pos:settings', 'roles:manage'), asyncHandler((req, res) => {
+  const items = computeSetupStatus(req.get('host'));
   res.json({ items, ready: items.every((i) => i.status !== 'todo') });
 }));

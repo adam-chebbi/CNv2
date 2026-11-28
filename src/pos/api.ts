@@ -152,7 +152,7 @@ export const posApi = {
   prepBoard: (destination: 'kitchen' | 'bar') => apiGet<PrepBoard>(`/pos/prep/${destination}`),
   prepLine: (lineId: string, status: PrepStatus) => apiPost(`/pos/prep/lines/${lineId}/status`, { status }),
   prepTicket: (ticketId: string, status: PrepStatus) => apiPost(`/pos/prep/tickets/${ticketId}/status`, { status }),
-  readyToServe: () => apiGet<{ id: string; name: string; quantity: number; readyAt: string; tableName: string | null }[]>('/pos/prep-ready'),
+  readyToServe: () => apiGet<{ id: string; name: string; quantity: number; readyAt: string; instruction?: string | null; tableName: string | null }[]>('/pos/prep-ready'),
 
   // --- Action queue & service requests
   actions: () => apiGet<ActionItem[]>('/pos/actions'),

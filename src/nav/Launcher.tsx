@@ -36,6 +36,30 @@ export const Tile: React.FC<{ id: string; label: string; onClick: () => void; si
 const openItem = (item: MenuItem, go: Go) => go(tabOfItem(item.id), '');
 const openSub = (item: MenuItem, subId: string, go: Go) => go(subId === 'sales' ? 'sales' : item.id, subId);
 
+// The words people use in a café, so the search finds the screen even when they don't know its name.
+const SEARCH_WORDS: Record<string, string[]> = {
+  dashboard: ['recette', 'chiffre', 'ca du jour', 'aujourd', 'combien', 'journée'],
+  pos: ['caisse', 'vendre', 'encaisser', 'ticket', 'table', 'commande', 'cuisine', 'bar', 'clôture', 'cloturer', 'fermer la caisse', 'ouvrir la caisse', 'session', 'écart', 'pointage', 'retard', 'heures', 'offert', 'remise', 'addition'],
+  pos_admin: ['plus vendus', 'meilleures ventes', 'top', 'rapport', 'journal', 'prix', 'carte', 'menu', 'offre', 'happy hour', 'fidélité', 'points', 'imprimante', 'tiroir', 'qr', 'plan', 'tables', 'règles', 'clients', 'avis'],
+  sales_mgmt: ['recette', 'ventes', 'chiffre', 'ca', 'plus vendus'],
+  sales: ['recette', 'ventes', 'chiffre', 'ca'],
+  sales_cash_check: ['écart', 'comptage', 'caisse du jour', 'fond de caisse'],
+  stock: ['stock', 'commander', 'réassort', 'rupture', 'manque', 'inventaire', 'perte', 'casse', 'périmé', 'péremption'],
+  stock_losses: ['perte', 'casse', 'cassé', 'périmé', 'jeté'],
+  stock_lots: ['péremption', 'périmé', 'date limite', 'dlc'],
+  stock_inventory: ['inventaire', 'comptage', 'compter'],
+  purchases_mgmt: ['livraison', 'fournisseur', 'achat', 'facture', 'lait', 'délice', 'boulangerie', 'commander'],
+  purchases_acquisitions: ['livraison', 'achat', 'commander', 'réception'],
+  purchases_suppliers: ['fournisseur', 'délice', 'boulanger'],
+  expenses_mgmt: ['dépense', 'charges', 'loyer', 'steg', 'sonede', 'électricité', 'eau'],
+  staff_mgmt: ['employé', 'personnel', 'équipe', 'salaire', 'avance', 'planning', 'horaire', 'retard', 'absence', 'congé'],
+  staff_schedule: ['planning', 'horaire', 'retard', 'présence', 'absence'],
+  staff_finance: ['salaire', 'avance', 'paie'],
+  products_recipes_mgmt: ['produit', 'prix', 'recette', 'ingrédient', 'allergène'],
+  reports_mgmt: ['rapport', 'bilan', 'mois', 'fiscal', 'tva', 'export'],
+  activity_log: ['journal', 'qui a', 'historique', 'annulé', 'supprimé'],
+};
+
 export const HomeLauncher: React.FC<{ go: Go }> = ({ go }) => {
   const { user, hasPermission } = useAuth();
   const [q, setQ] = useState('');
@@ -53,11 +77,12 @@ export const HomeLauncher: React.FC<{ go: Go }> = ({ go }) => {
     if (!t) return [];
     const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const out: { key: string; id: string; label: string; open: () => void }[] = [];
+    const hit = (id: string, label: string) => fold(label).includes(t) || fold(metaOf(id).hint).includes(t) || (SEARCH_WORDS[id] ?? []).some((w) => fold(w).includes(t) || t.includes(fold(w)));
     sections.forEach((s) =>
       s.items.forEach((item) => {
-        if (fold(item.label).includes(t) || fold(metaOf(item.id).hint).includes(t)) out.push({ key: item.id, id: tabOfItem(item.id), label: item.label, open: () => openItem(item, go) });
+        if (hit(item.id, item.label)) out.push({ key: item.id, id: tabOfItem(item.id), label: item.label, open: () => openItem(item, go) });
         item.subItems?.filter(allowed).forEach((sub) => {
-          if (fold(sub.label).includes(t) || fold(metaOf(sub.id).hint).includes(t)) out.push({ key: `${item.id}:${sub.id}`, id: sub.id, label: sub.label, open: () => openSub(item, sub.id, go) });
+          if (hit(sub.id, sub.label)) out.push({ key: `${item.id}:${sub.id}`, id: sub.id, label: sub.label, open: () => openSub(item, sub.id, go) });
         });
       })
     );

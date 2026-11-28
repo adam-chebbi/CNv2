@@ -112,7 +112,7 @@ const Decision: React.FC<{ r: Reservation; onClose: () => void; onDone: () => vo
   const { busy, error, run } = useAction();
   const act = (status: string) => run(async () => { await posApi.reservationStatus(r.id, status, note.trim() || undefined, tableId ?? undefined); onDone(); });
   return (
-    <Modal title={`${r.name} — ${r.date} à ${r.time}`} onClose={onClose}>
+    <Modal title={`${r.name} — ${frDate(r.date)} à ${r.time}`} onClose={onClose}>
       <ErrorNote message={error} />
       <div className="text-sm space-y-1">
         <p><Phone size={13} className="inline" /> <a className="text-emerald-700 underline" href={`tel:${r.phone}`}>{r.phone}</a> {r.email && `· ${r.email}`}</p>
@@ -145,6 +145,9 @@ const Decision: React.FC<{ r: Reservation; onClose: () => void; onDone: () => vo
   );
 };
 
+
+// 2026-11-28 → 28/11/2026, as people write dates in Tunisia.
+const frDate = (iso: string) => iso.split('-').reverse().join('/');
 export const ReservationsPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const [date, setDate] = useState(tunisClock(new Date()).date);
@@ -178,7 +181,7 @@ export const ReservationsPage: React.FC = () => {
             {toHandle.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="flex-1">
-                  <strong>{r.name}</strong> — {r.date} à {r.time}, {r.people} pers.
+                  <strong>{r.name}</strong> — {frDate(r.date)} à {r.time}, {r.people} pers.
                   {r.changeRequest && <span className="text-amber-700"> · modification : « {r.changeRequest} »</span>}
                 </span>
                 <Badge tone={TONE[r.status]}>{RESERVATION_LABELS[r.status]}</Badge>

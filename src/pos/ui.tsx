@@ -236,8 +236,14 @@ export const dateTime = (iso: string): string =>
 // "il y a 12 min" — refreshed by the caller's own re-renders.
 export const elapsed = (iso: string, now = Date.now()): string => {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  return durationLabel(minutes);
+};
+
+/** 45 min · 2 h 05 · 3 j 4 h — a visit forgotten for days reads as days, not as « 431 h 05 ». */
+export const durationLabel = (minutes: number): string => {
   if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+  return `${Math.floor(minutes / 1440)} j ${Math.floor((minutes % 1440) / 60)} h`;
 };
 
 export const useNow = (intervalMs = 30_000): number => {

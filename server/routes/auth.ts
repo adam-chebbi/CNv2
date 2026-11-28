@@ -138,7 +138,8 @@ authRouter.post(
     }
 
     if (row.locked_until && new Date(row.locked_until).getTime() > Date.now()) {
-      throw new ApiError(423, 'Compte temporairement verrouillé après plusieurs échecs. Réessayez dans quelques minutes.');
+      const minutes = Math.max(1, Math.ceil((new Date(row.locked_until).getTime() - Date.now()) / 60_000));
+      throw new ApiError(423, `Compte bloqué après 5 erreurs. Réessayez dans ${minutes} minute${minutes > 1 ? 's' : ''}, ou demandez à la direction de réinitialiser le mot de passe.`);
     }
 
     if (!verifyPassword(password, row.password_hash)) {

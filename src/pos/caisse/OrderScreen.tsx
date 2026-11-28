@@ -74,6 +74,24 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   const [paying, setPaying] = useState<SaleDetail | null>(null);
   // A counter sale whose payment window was closed before paying: it can be taken up again.
   const [unpaid, setUnpaid] = useState<SaleDetail | null>(null);
+  // Coming back to the counter: a counter ticket of mine left unpaid (payment window closed, page
+  // reloaded, back to the plan) is offered again instead of staying "Ouverte" in the tickets.
+  useEffect(() => {
+    if (isTable || !hasPermission('pos:history')) return;
+    let alive = true;
+    void posApi
+      .searchSales({ status: 'open' })
+      .then(async (list) => {
+        const mine = list
+          .filter((x) => !x.tableName && x.paidMil === 0 && x.totalMil > 0)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+        if (mine && alive) setUnpaid(await posApi.sale(mine.id));
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [offline, setOffline] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [panel, setPanel] = useState<null | 'details' | 'transfer' | 'merge' | 'fork' | 'menu'>(isTable && target.menu ? 'menu' : null);

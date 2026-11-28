@@ -9,7 +9,7 @@ import { tunisClock } from '../data/pricing';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../data/cashSession';
 import { formatMinutes } from '../data/timeclock';
 import { usePosEvents } from '../hooks/usePosEvents';
-import { Badge, Btn, Card, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, Money, PageHeader, useLoader } from './ui';
+import { Badge, Btn, Card, cx, dateTime, durationLabel, Empty, ErrorNote, Field, inputCls, Loading, Money, PageHeader, useLoader } from './ui';
 
 // Tableau de bord de la direction, rapport des ventes et journal détaillé (cahier des charges §16).
 
@@ -104,7 +104,7 @@ export const DirectionDashboardPage: React.FC = () => {
         <>
           <Card title="En ce moment">
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-              <Kpi label="Tables ouvertes" hint={data.live.openTables ? `${data.live.averageOpenMinutes} min en moyenne` : undefined}>{data.live.openTables}</Kpi>
+              <Kpi label="Tables ouvertes" hint={data.live.openTables ? `${durationLabel(data.live.averageOpenMinutes)} en moyenne` : undefined}>{data.live.openTables}</Kpi>
               <Kpi label="Commandes QR à valider" tone={data.live.pendingQrOrders ? 'amber' : undefined}>{data.live.pendingQrOrders}</Kpi>
               <Kpi label="Appels serveur" tone={data.live.waiterCalls ? 'red' : undefined}>{data.live.waiterCalls}</Kpi>
               <Kpi label="Additions demandées" tone={data.live.billsRequested ? 'amber' : undefined}>{data.live.billsRequested}</Kpi>

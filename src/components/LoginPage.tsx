@@ -161,11 +161,15 @@ export const LoginPage: React.FC = () => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="mt-4 w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold py-2.5 rounded-xl transition cursor-pointer"
+            className="mt-4 w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-base font-semibold min-h-[48px] rounded-xl transition cursor-pointer"
           >
             {isSubmitting && <LoaderCircle size={15} className="animate-spin" />}
             Se connecter
           </button>
+          <details className="mt-3 text-xs text-gray-600">
+            <summary className="cursor-pointer font-semibold text-emerald-700 min-h-[32px] flex items-center">Mot de passe oublié ?</summary>
+            <p className="mt-1">Demandez à la direction de réinitialiser votre mot de passe : vous recevrez un mot de passe temporaire. Après 5 erreurs, le compte est bloqué 15 minutes.</p>
+          </details>
         </form>
 
         {/* Live clock — a bold, creative centerpiece beneath the form */}
