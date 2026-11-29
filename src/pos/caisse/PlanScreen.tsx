@@ -59,8 +59,9 @@ export const PlanScreen: React.FC<{
       if (live.visit && live.accessible) {
         lines.push(`${elapsed(live.visit.openedAt, now)}${live.visit.covers ? ` · ${live.visit.covers} p.` : ''}`);
         if (live.visit.primaryWaiter) lines.push(live.visit.primaryWaiter.split(' ')[0]);
+        if (live.longOpen) lines.push('⚠ ouverte longtemps');
       } else if (!live.visit && live.upcomingReservation) lines.push(`Résa ${live.upcomingReservation.time}`);
-      return { fill: c.fill, stroke: c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
+      return { fill: c.fill, stroke: live.longOpen && live.accessible && state === 'busy' ? '#d97706' : c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
     },
     [floor, now]
   );
@@ -128,6 +129,7 @@ export const PlanScreen: React.FC<{
           <FloorCanvas2D
             className="flex-1 min-h-0"
             fixed
+            flat
             geometry={area.geometry}
             tables={tables}
             elements={elements}

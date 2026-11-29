@@ -70,7 +70,7 @@ const exportPdf = (d: Dashboard) => {
     ['Panier moyen par ticket', formatDt(d.averageTicketMil)],
     ['Couverts', String(d.covers)],
     ['Dépense moyenne par couvert', formatDt(d.averagePerCoverMil)],
-    ...(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m): [string, string] => [`Encaissements ${PAYMENT_METHOD_LABELS[m]}`, formatDt(d.paymentsByMethod[m])]),
+    ...(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m): [string, string] => [`Encaissements ${PAYMENT_METHOD_LABELS[m]}`, formatDt(d.paymentsByMethod[m] ?? 0)]),
     ['Remboursements', formatDt(d.refundsMil)],
     ['Sessions de caisse (écart cumulé)', `${d.sessions.count} (${formatDt(d.sessions.totalDifferenceMil)})`],
     ['Remises manuelles', formatDt(d.discounts.manual)],
@@ -123,7 +123,7 @@ export const DirectionDashboardPage: React.FC = () => {
           </div>
           <div className="grid md:grid-cols-3 gap-4">
             <Card title="Encaissements par mode">
-              {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => <p key={m} className="text-sm flex justify-between"><span>{PAYMENT_METHOD_LABELS[m]}</span><Money mil={data.paymentsByMethod[m]} /></p>)}
+              {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => <p key={m} className="text-sm flex justify-between"><span>{PAYMENT_METHOD_LABELS[m]}</span><Money mil={data.paymentsByMethod[m] ?? 0} /></p>)}
             </Card>
             <Card title="Remises et avantages">
               <p className="text-sm flex justify-between"><span>Remises manuelles</span><Money mil={data.discounts.manual} /></p>

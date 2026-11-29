@@ -18,7 +18,7 @@ import {
 } from '../../src/data/pricing.js';
 import type { PaymentMethod } from '../../src/data/cashSession.js';
 import { loadActiveDiscountRules, loadPricingCatalog } from './posCatalog.js';
-import { consumeStockForLines } from './stockConsumption.js';
+import { consumeStockForLines, restoreStockForLine } from './stockConsumption.js';
 import { currentWaiterOfTable } from './posAccess.js';
 
 // Orders, bills (sales) and payments of the point of sale. Every function here is synchronous and
@@ -123,6 +123,10 @@ export interface LineRow {
   ready_at: string | null;
   served_at: string | null;
   fire_status: 'now' | 'hold' | 'fired';
+  offered_by_id: string | null;
+  offered_by: string | null;
+  offered_at: string | null;
+  offer_reason: string | null;
 }
 
 export interface PaymentRow {
@@ -131,6 +135,7 @@ export interface PaymentRow {
   session_id: string;
   method: PaymentMethod;
   kind: 'payment' | 'refund';
+  credit_account_id?: string | null;
   amount_mil: number;
   tendered_mil: number | null;
   change_mil: number;
@@ -373,6 +378,39 @@ export const fireHeldLines = (orderId: string): string[] => {
   return dispatchToStations(order, linesOfOrder(orderId).filter((l) => held.some((h) => h.id === l.id)), label, now);
 };
 
+// Splits `quantity` units off a validated line into a new line of the same order (2 express → 1 + 1),
+// so they can move to another table or bill on their own. Price and discounts are shared in
+// proportion; the stock already consumed is re-attributed to both lines (cancelled and consumed
+// again with the new quantities), so a later cancellation restores exactly what each line used.
+export const splitLine = (lineId: string, quantity: number, by: string): string => {
+  const line = db.prepare('SELECT * FROM pos_order_lines WHERE id = ?').get(lineId) as LineRow | undefined;
+  if (!line || line.status !== 'active') throw new ApiError(404, 'Article introuvable.');
+  if (!Number.isInteger(quantity) || quantity <= 0 || quantity >= line.quantity) throw new ApiError(400, 'Quantité à séparer invalide.');
+  const share = (v: number) => Math.round((v * quantity) / line.quantity);
+  const newId = randomUUID();
+  const cols = (db.pragma('table_info(pos_order_lines)') as { name: string }[]).map((c) => c.name);
+  db.prepare(`INSERT INTO pos_order_lines (${cols.join(', ')}) SELECT ${cols.map((c) => (c === 'id' ? '?' : c)).join(', ')} FROM pos_order_lines WHERE id = ?`).run(newId, lineId);
+  const discounts = fromJson<AppliedDiscount[]>(line.item_discounts_json, []);
+  const moved = discounts.map((d) => ({ ...d, amountMil: share(d.amountMil) }));
+  const kept = discounts.map((d, i) => ({ ...d, amountMil: d.amountMil - moved[i].amountMil }));
+  const update = db.prepare('UPDATE pos_order_lines SET quantity = ?, gross_mil = ?, item_discounts_json = ?, item_discount_mil = ? WHERE id = ?');
+  update.run(quantity, share(line.gross_mil), JSON.stringify(moved), moved.reduce((s, d) => s + d.amountMil, 0), newId);
+  update.run(line.quantity - quantity, line.gross_mil - share(line.gross_mil), JSON.stringify(kept), kept.reduce((s, d) => s + d.amountMil, 0), lineId);
+  // Same ingredients in total, now tied to the right line.
+  if (restoreStockForLine(lineId, by, 'Séparation d’un article entre deux tables') > 0) {
+    const input = lineToCartInput(line);
+    const label = `Commande — séparation`;
+    consumeStockForLines(
+      [
+        { id: lineId, articleId: line.article_id, quantity: line.quantity - quantity, variantId: input.variantId, extraIds: input.extraIds ?? [], label },
+        { id: newId, articleId: line.article_id, quantity, variantId: input.variantId, extraIds: input.extraIds ?? [], label },
+      ],
+      by
+    );
+  }
+  return newId;
+};
+
 // --- Bills ----------------------------------------------------------------------------------
 
 export const createSale = (params: { serviceType: ServiceType; visitId: string | null; customerId?: string | null; by: Actor; sessionId?: string | null }): SaleRow => {
@@ -484,6 +522,19 @@ export const completeIfSettled = (saleId: string, by: Actor): SaleRow => {
   return completed;
 };
 
+// A bill whose items were all offered (total 0) is closed without a payment: it gets its ticket
+// number like any sale, so it shows in the history and the Z report.
+export const completeFreeSale = (saleId: string, by: Actor): SaleRow => {
+  const sale = recomputeSale(saleId);
+  if (sale.status !== 'open') throw new ApiError(409, 'Cette vente est déjà réglée ou annulée.');
+  if (sale.total_mil !== 0 || sale.paid_mil !== 0) throw new ApiError(409, 'Il reste un montant à régler.');
+  if (activeLinesOfSale(saleId).length === 0) throw new ApiError(409, 'L’addition est vide.');
+  db.prepare(`UPDATE pos_sales SET status = 'completed', ticket_number = ?, completed_by = ?, completed_at = ? WHERE id = ?`).run(nextTicketNumber(), by.name, nowIso(), saleId);
+  const completed = getSaleRow(saleId);
+  completionHooks.forEach((hook) => hook(completed, by));
+  return completed;
+};
+
 // --- Payments ---------------------------------------------------------------------------------
 
 export interface PaymentInput {
@@ -551,6 +602,8 @@ export const serializeLine = (l: LineRow) => ({
   readyAt: l.ready_at,
   servedAt: l.served_at,
   fireStatus: l.fire_status,
+  // "Offert" on this item: by whom and why (the discount itself is in itemDiscounts).
+  offered: l.offered_at ? { by: l.offered_by, byId: l.offered_by_id, reason: l.offer_reason, at: l.offered_at } : null,
 });
 
 export const serializeOrder = (o: OrderRow) => ({

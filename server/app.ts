@@ -53,6 +53,8 @@ import { printingRouter } from './routes/printing.js';
 import { agentRouter } from './routes/agent.js';
 import { displaysPublicRouter, displaysRouter } from './routes/displays.js';
 import { offlineRouter } from './routes/offline.js';
+import { creditRouter } from './routes/credit.js';
+import { caisseExtrasRouter } from './routes/caisseExtras.js';
 import { purgeOldIdempotencyKeys } from './lib/idempotency.js';
 import { ensureCsrfCookie, csrfProtection } from './middleware/csrf.js';
 
@@ -155,6 +157,8 @@ export const createApp = (): express.Express => {
   app.use('/api/pos', printingRouter);
   app.use('/api/pos', displaysRouter);
   app.use('/api/pos', offlineRouter);
+  app.use('/api/pos', creditRouter);
+  app.use('/api/pos', caisseExtrasRouter);
 
   // An unknown API route is an error, not the app's HTML page.
   app.use('/api', (_req, res) => {

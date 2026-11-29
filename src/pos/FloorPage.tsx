@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Bell, CalendarClock, LayoutGrid, Receipt, ShoppingBag } from 'lucide-react';
+import { ArrowRightLeft, Bell, CalendarClock, Clock, LayoutGrid, Receipt, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type LiveTable } from './api';
@@ -84,6 +84,81 @@ const OpenTableModal: React.FC<{ table: LiveTable; onClose: () => void; onOpened
   );
 };
 
+// Relève: at the end of a shift a waiter gives their tables (and whole sections) to a colleague in
+// one step. A manager (tables:assign) can do it for anyone who left without doing it.
+export const HandoverModal: React.FC<{ onClose: () => void; onDone: (message: string) => void }> = ({ onClose, onDone }) => {
+  const { hasPermission, user } = useAuth();
+  const canAssign = hasPermission('tables:assign');
+  const waiters = useLoader(() => posApi.waiters(), []);
+  const [from, setFrom] = useState<string>('');
+  const mine = useLoader(() => posApi.handoverTables(from || undefined), [from]);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [to, setTo] = useState('');
+  const { busy, error, run } = useAction();
+  const tables = mine.data?.tables ?? [];
+  // By default every table of the person leaves with the shift.
+  const chosen = picked ?? new Set(tables.map((t) => t.id));
+  const fromId = mine.data?.fromId ?? user?.id;
+  const colleagues = (waiters.data ?? []).filter((w) => w.id !== fromId);
+  const toggle = (id: string) => {
+    const n = new Set(chosen);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setPicked(n);
+  };
+  return (
+    <Modal
+      title="Passer mes tables (relève)"
+      onClose={onClose}
+      footer={
+        <>
+          <Btn onClick={onClose}>Annuler</Btn>
+          <Btn
+            variant="primary"
+            busy={busy}
+            disabled={!to || chosen.size === 0}
+            onClick={() =>
+              run(async () => {
+                const r = await posApi.handover({ toWaiterId: to, tableIds: [...chosen], fromWaiterId: from || undefined });
+                onDone(`${r.tables.length} table(s) passée(s) à ${r.to}${r.occupied ? `, dont ${r.occupied} occupée(s)` : ''}. Ses notifications suivent.`);
+              })
+            }
+          >
+            <ArrowRightLeft size={16} /> Passer {chosen.size} table(s)
+          </Btn>
+        </>
+      }
+    >
+      <ErrorNote message={error ?? mine.error} />
+      {canAssign && (
+        <Field label="Tables de">
+          <select className={inputCls} value={from} onChange={(e) => { setFrom(e.target.value); setPicked(null); }}>
+            <option value="">Moi</option>
+            {(waiters.data ?? []).filter((w) => w.id !== user?.id).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        </Field>
+      )}
+      {mine.loading ? <Loading /> : tables.length === 0 ? <Empty>Aucune table à passer.</Empty> : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+          {tables.map((t) => (
+            <button key={t.id} onClick={() => toggle(t.id)} aria-pressed={chosen.has(t.id)} className={cx('min-h-[56px] rounded-xl border-2 text-sm font-bold flex flex-col items-center justify-center', chosen.has(t.id) ? 'border-emerald-600 bg-emerald-50' : 'border-gray-200 text-gray-500')}>
+              {t.name}
+              <span className="text-[10px] font-normal">{t.occupied ? 'occupée' : 'libre'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <Field label="À qui ?">
+        <select className={inputCls} value={to} onChange={(e) => setTo(e.target.value)}>
+          <option value="">Choisir un collègue…</option>
+          {colleagues.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        </select>
+      </Field>
+      <p className="text-xs text-gray-500">Les tables occupées restent au collègue jusqu’à leur libération ; un carré passé en entier lui est réattribué. Tout est noté au journal.</p>
+    </Modal>
+  );
+};
+
 export const FloorPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const floor = useLoader(() => posApi.floor(), []);
@@ -97,8 +172,11 @@ export const FloorPage: React.FC = () => {
   const openVisitView = (id: string) => (hasPermission('orders:take') ? setTerminalId(id) : setVisitId(id));
   const { busy, error, run } = useAction();
   const now = useNow();
-  const assets = useLoader(() => posApi.floorAssets().catch(() => []), []);
   const [view, setViewState] = useState<'2d' | '3d'>(readView);
+  // Textures and 3D models are only downloaded for the 3D view: the 2D service plan uses colours.
+  const assets = useLoader(() => (view === '3d' ? posApi.floorAssets().catch(() => []) : Promise.resolve([])), [view]);
+  const [handover, setHandover] = useState(false);
+  const [doneNotice, setDoneNotice] = useState<string | null>(null);
   const [lockedNotice, setLockedNotice] = useState<string | null>(null);
   // Phones get big table tiles: the drawn plan is unreadable at 360 px and its textures are heavy.
   const [isPhone, setIsPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches);
@@ -126,8 +204,9 @@ export const FloorPage: React.FC = () => {
       if (live.visit && live.accessible) {
         lines.push(`${elapsed(live.visit.openedAt, now)}${live.visit.covers ? ` · ${live.visit.covers} p.` : ''}`);
         if (live.billTotalMil > 0) lines.push(`${(((live.billTotalMil - live.billPaidMil) / 1000)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`);
+        if (live.longOpen) lines.push('⚠ ouverte longtemps');
       } else if (!live.visit && live.upcomingReservation) lines.push(`Résa ${live.upcomingReservation.time}`);
-      return { fill: c.fill, stroke: c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
+      return { fill: c.fill, stroke: live.longOpen && live.accessible && state === 'busy' ? '#d97706' : c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
     },
     [floor.data, now]
   );
@@ -162,8 +241,19 @@ export const FloorPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <PageHeader icon={LayoutGrid} title="Plan de salle" subtitle={cash.session ? `Caisse ouverte (${cash.session.registerName})` : "Caisse non ouverte : l'encaissement se fait après ouverture"} />
+      <PageHeader
+        icon={LayoutGrid}
+        title="Plan de salle"
+        subtitle={cash.session ? `Caisse ouverte (${cash.session.registerName})` : "Caisse non ouverte : l'encaissement se fait après ouverture"}
+        actions={(hasPermission('tables:handover') || hasPermission('tables:assign')) && <Btn onClick={() => setHandover(true)}><ArrowRightLeft size={16} /> Passer mes tables</Btn>}
+      />
       <ErrorNote message={error ?? floor.error} />
+      {doneNotice && <p role="status" className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">{doneNotice}</p>}
+      {data && data.tables.some((t) => t.longOpen && t.accessible) && (
+        <p className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-2">
+          <Clock size={16} /> Ouvertes depuis longtemps : {data.tables.filter((t) => t.longOpen && t.accessible).map((t) => t.name).join(', ')}. Vérifiez si elles doivent être libérées.
+        </p>
+      )}
       {data && data.tables.length > 0 && data.tables.every((t) => !t.accessible) && (
         <p className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">
           Aucune table ne vous est attribuée pour le moment. Demandez au gérant de vous donner un carré (Paramétrage caisse → Plan de salle).
@@ -195,7 +285,7 @@ export const FloorPage: React.FC = () => {
                   return (
                     <button key={t.id} onClick={() => onTable(t)} className={cx('min-h-[88px] rounded-2xl border-2 p-2.5 text-left flex flex-col justify-between', STYLE[st].cls)}>
                       <span className="text-xl font-extrabold leading-none">{t.name}</span>
-                      <span className="text-[11px] font-semibold leading-tight">{STYLE[st].label}</span>
+                      <span className="text-[11px] font-semibold leading-tight">{STYLE[st].label}{t.longOpen && t.accessible ? ' · ⚠ longtemps' : ''}</span>
                       {t.visit && t.accessible && (
                         <span className="text-xs tabular-nums">
                           {t.visit.covers ? `${t.visit.covers} p. · ` : ''}
@@ -214,7 +304,7 @@ export const FloorPage: React.FC = () => {
                     <FloorScene3D className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} />
                   </Suspense>
                 ) : (
-                  <FloorCanvas2D className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} />
+                  <FloorCanvas2D flat className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} />
                 )}
                 <div className="absolute left-2 top-2 flex rounded-lg bg-white/90 shadow border border-gray-200 overflow-hidden text-xs font-semibold">
                   {(['2d', '3d'] as const).map((v) => (
@@ -272,6 +362,16 @@ export const FloorPage: React.FC = () => {
             )}
           </Card>
         </div>
+      )}
+      {handover && (
+        <HandoverModal
+          onClose={() => setHandover(false)}
+          onDone={(m) => {
+            setHandover(false);
+            setDoneNotice(m);
+            void floor.reload();
+          }}
+        />
       )}
       {openTable && (
         <OpenTableModal

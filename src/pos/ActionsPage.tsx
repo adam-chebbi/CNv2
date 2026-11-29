@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, CalendarClock, ClipboardList, MessageSquare, Receipt, ShoppingBag, Undo2, Users, WifiOff } from 'lucide-react';
+import { Bell, CalendarClock, ClipboardList, Clock, HandCoins, MessageSquare, Receipt, ShoppingBag, Undo2, Users, Vault, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type ActionItem } from './api';
@@ -20,6 +20,33 @@ const KIND: Record<ActionItem['kind'], { icon: React.ComponentType<{ size?: numb
   feedback: { icon: MessageSquare, tone: 'border-l-sky-500' },
   missing_covers: { icon: Users, tone: 'border-l-gray-400' },
   offline_sale: { icon: WifiOff, tone: 'border-l-amber-600' },
+  refund: { icon: HandCoins, tone: 'border-l-rose-500' },
+  stale_session: { icon: Vault, tone: 'border-l-red-600' },
+  long_table: { icon: Clock, tone: 'border-l-amber-500' },
+};
+
+// A cashier's refund request: accepted (credit note + refund) or refused with a reason.
+const RefundDecision: React.FC<{ id: string; onDone: () => void }> = ({ id, onDone }) => {
+  const [refusing, setRefusing] = useState(false);
+  const [note, setNote] = useState('');
+  const { busy, error, run } = useAction();
+  return (
+    <div className="flex flex-wrap gap-2 items-center">
+      <ErrorNote message={error} />
+      {refusing ? (
+        <>
+          <input className="min-h-[40px] rounded-lg border border-gray-200 px-2 text-sm" placeholder="Raison du refus" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Raison du refus" />
+          <Btn size="sm" busy={busy} disabled={note.trim().length < 2} onClick={() => run(async () => { await posApi.rejectRefund(id, note.trim()); onDone(); })}>Refuser</Btn>
+          <Btn size="sm" variant="ghost" onClick={() => setRefusing(false)}>Annuler</Btn>
+        </>
+      ) : (
+        <>
+          <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await posApi.approveRefund(id); onDone(); })}>Accepter et rembourser</Btn>
+          <Btn size="sm" onClick={() => setRefusing(true)}>Refuser</Btn>
+        </>
+      )}
+    </div>
+  );
 };
 
 export const ActionsPage: React.FC = () => {
@@ -41,7 +68,7 @@ export const ActionsPage: React.FC = () => {
 
   const open = (a: ActionItem) => {
     if (a.kind === 'cancellation') setCancellationId(a.refId);
-    else if (a.kind === 'missing_covers') setVisitId(a.refId);
+    else if (a.kind === 'missing_covers' || a.kind === 'long_table') setVisitId(a.refId);
     else {
       const v = visitOfTable(a.tableId);
       if (v) setVisitId(v);
@@ -83,7 +110,8 @@ export const ActionsPage: React.FC = () => {
                         Traité
                       </Btn>
                     )}
-                    {(a.kind === 'qr_order' || a.kind === 'missing_covers' || a.kind === 'cancellation' || (isRequest && a.tableId)) && (
+                    {a.kind === 'refund' && <RefundDecision id={a.refId} onDone={() => void actions.reload()} />}
+                    {(a.kind === 'qr_order' || a.kind === 'missing_covers' || a.kind === 'long_table' || a.kind === 'cancellation' || (isRequest && a.tableId)) && (
                       <Btn size="sm" onClick={() => open(a)} disabled={a.kind === 'cancellation' && !hasPermission('cancel:approve')}>
                         Ouvrir
                       </Btn>

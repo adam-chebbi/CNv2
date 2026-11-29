@@ -42,12 +42,14 @@ interface Props {
   fixed?: boolean;
   // Long press on a table (table menu), as an alternative to a "⋯" button.
   onTableLongPress?: (id: string) => void;
+  // Service view: plain colours instead of texture images (lighter on terminals and weak Wi-Fi).
+  flat?: boolean;
 }
 
 const DEFAULT_LOOK: TableLook = { fill: '#f5efe6', stroke: '#8b6b4a' };
 const MARGIN = 60;
 
-export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, editable, selection, onSelect, onMove, showBackground = editable, grid = 10, className, onDropItem, modelThumbs, fixed, onTableLongPress }) => {
+export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, editable, selection, onSelect, onMove, showBackground = editable, grid = 10, className, onDropItem, modelThumbs, fixed, onTableLongPress, flat = false }) => {
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
   const [dropping, setDropping] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -316,7 +318,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
           {[...materials.values()].map((m) => (
             <pattern key={m.key} id={`mat-${cssId(m.key)}`} patternUnits="userSpaceOnUse" width={m.tileCm} height={m.tileCm}>
               <rect width={m.tileCm} height={m.tileCm} fill={m.color} />
-              {m.url && <image href={m.url} width={m.tileCm} height={m.tileCm} preserveAspectRatio="none" />}
+              {m.url && !flat && <image href={m.url} width={m.tileCm} height={m.tileCm} preserveAspectRatio="none" />}
             </pattern>
           ))}
           {editable && (

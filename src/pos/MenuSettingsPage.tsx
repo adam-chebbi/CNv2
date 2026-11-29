@@ -26,7 +26,7 @@ const AllergenModal: React.FC<{ article: PricedArticle; current: { allergen: str
         {names.map((n) => (
           <div key={n} className="flex items-center gap-2 text-sm">
             <span className="flex-1">{n}</span>
-            <select className={cx(inputCls, 'w-44 min-h-[36px] py-1')} value={states[n] ?? ''} onChange={(e) => setStates({ ...states, [n]: e.target.value as 'contains' | 'free' | '' })}>
+            <select aria-label={`Allergène ${n}`} className={cx(inputCls, 'w-44 min-h-[36px] py-1')} value={states[n] ?? ''} onChange={(e) => setStates({ ...states, [n]: e.target.value as 'contains' | 'free' | '' })}>
               <option value="">Non renseigné</option>
               <option value="contains">Contient</option>
               <option value="free">Ne contient pas (vérifié)</option>
@@ -65,12 +65,12 @@ const VariantRecipeModal: React.FC<{ article: PricedArticle; onClose: () => void
           <p className="font-semibold text-sm">{v.label}</p>
           {v.recipe.map((l, li) => (
             <div key={li} className="grid grid-cols-[1fr_90px_90px_auto] gap-2">
-              <select className={cx(inputCls, 'min-h-[36px] py-1')} value={l.ingredientId ?? ''} onChange={(e) => update(vi, v.recipe.map((x, j) => (j === li ? { ...x, ingredientId: e.target.value, unit: data.data!.ingredients.find((i) => i.id === e.target.value)?.unit ?? x.unit } : x)))}>
+              <select aria-label="Ingrédient" className={cx(inputCls, 'min-h-[36px] py-1')} value={l.ingredientId ?? ''} onChange={(e) => update(vi, v.recipe.map((x, j) => (j === li ? { ...x, ingredientId: e.target.value, unit: data.data!.ingredients.find((i) => i.id === e.target.value)?.unit ?? x.unit } : x)))}>
                 <option value="">Ingrédient…</option>
                 {data.data!.ingredients.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
               </select>
-              <input className={cx(inputCls, 'min-h-[36px] py-1')} inputMode="decimal" value={l.quantity || ''} onChange={(e) => update(vi, v.recipe.map((x, j) => (j === li ? { ...x, quantity: Number(e.target.value.replace(',', '.')) || 0 } : x)))} />
-              <select className={cx(inputCls, 'min-h-[36px] py-1')} value={l.unit} onChange={(e) => update(vi, v.recipe.map((x, j) => (j === li ? { ...x, unit: e.target.value } : x)))}>
+              <input aria-label="Quantité" className={cx(inputCls, 'min-h-[36px] py-1')} inputMode="decimal" value={l.quantity || ''} onChange={(e) => update(vi, v.recipe.map((x, j) => (j === li ? { ...x, quantity: Number(e.target.value.replace(',', '.')) || 0 } : x)))} />
+              <select aria-label="Unité" className={cx(inputCls, 'min-h-[36px] py-1')} value={l.unit} onChange={(e) => update(vi, v.recipe.map((x, j) => (j === li ? { ...x, unit: e.target.value } : x)))}>
                 {data.data!.units.map((u) => <option key={u}>{u}</option>)}
               </select>
               <Btn size="sm" variant="ghost" onClick={() => update(vi, v.recipe.filter((_, j) => j !== li))}>Retirer</Btn>
@@ -132,14 +132,14 @@ export const MenuSettingsPage: React.FC = () => {
                     <td className="py-2">{a.name}<span className="block text-xs text-gray-400">{a.category}</span></td>
                     <td><Money mil={a.unitPriceMil} /></td>
                     <td>
-                      <select className={cx(inputCls, 'min-h-[36px] py-1 w-40')} value={a.availability} disabled={busy} onChange={(e) => patch(a, { availability: e.target.value as PricedArticle['availability'] })}>
+                      <select aria-label={`Disponibilité de ${a.name}`} className={cx(inputCls, 'min-h-[36px] py-1 w-40')} value={a.availability} disabled={busy} onChange={(e) => patch(a, { availability: e.target.value as PricedArticle['availability'] })}>
                         <option value="available">Disponible</option>
                         <option value="unavailable">Indisponible (affiché)</option>
                         <option value="hidden">Masqué</option>
                       </select>
                     </td>
                     <td>
-                      <select className={cx(inputCls, 'min-h-[36px] py-1 w-32')} value={a.prepDestination} disabled={busy} onChange={(e) => patch(a, { prepDestination: e.target.value as PricedArticle['prepDestination'] })}>
+                      <select aria-label={`Préparation de ${a.name}`} className={cx(inputCls, 'min-h-[36px] py-1 w-32')} value={a.prepDestination} disabled={busy} onChange={(e) => patch(a, { prepDestination: e.target.value as PricedArticle['prepDestination'] })}>
                         <option value="bar">Bar</option>
                         <option value="kitchen">Cuisine</option>
                         <option value="none">Servi direct</option>

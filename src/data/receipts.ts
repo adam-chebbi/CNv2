@@ -19,7 +19,7 @@ export interface PrintDocument {
   openDrawer?: boolean;
 }
 
-const PAYMENT_LABELS: Record<string, string> = { cash: 'Espèces', card: 'TPE', voucher: 'Ticket restaurant' };
+const PAYMENT_LABELS: Record<string, string> = { cash: 'Espèces', card: 'TPE', voucher: 'Ticket restaurant', credit: 'Ardoise' };
 const DESTINATION_LABELS = { kitchen: 'CUISINE', bar: 'BAR' } as const;
 
 const tunisTime = (iso: string, withDate = false): string =>

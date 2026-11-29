@@ -160,7 +160,9 @@ export const ProductGrid: React.FC<{
   favorites?: string[];
   // Quantity typed on the keyboard before tapping a product ("3" then Croissant).
   pendingQty?: number;
-}> = ({ catalog, onAdd, allowInstruction = true, onLongPress, searchRef, counts, fill, favorites, pendingQty }) => {
+  // Rush mode: a tap adds the default size at once, sizes are small chips on the tile.
+  rush?: boolean;
+}> = ({ catalog, onAdd, allowInstruction = true, onLongPress, searchRef, counts, fill, favorites, pendingQty, rush = false }) => {
   const pricing = useMemo(() => toPricingCatalog(catalog), [catalog]);
   const favs = useMemo(() => (favorites ?? []).filter((id) => catalog.articles.some((a) => a.id === id && a.availability !== 'hidden')), [favorites, catalog]);
   const [category, setCategory] = useState<string>(() => (fill && favs.length > 0 ? '__fav' : ''));
@@ -177,9 +179,15 @@ export const ProductGrid: React.FC<{
   const choose = (a: PricedArticle) => {
     if (a.availability !== 'available') return;
     const quantity = Math.max(1, pendingQty ?? 1);
-    // Products without options go straight to the cart; the others open the option picker.
+    // Products without options go straight to the cart; the others open the option picker —
+    // except in rush mode, where the first (default) size is added at once.
     if (a.variants.length === 0 && a.extraIds.length === 0) onAdd({ articleId: a.id, quantity });
+    else if (rush) onAdd({ articleId: a.id, quantity, variantId: a.variants[0]?.id });
     else setPicking(a);
+  };
+  const chooseVariant = (a: PricedArticle, variantId: string) => {
+    if (a.availability !== 'available') return;
+    onAdd({ articleId: a.id, quantity: Math.max(1, pendingQty ?? 1), variantId });
   };
 
   const chip = (id: string, label: React.ReactNode) => (
@@ -228,9 +236,10 @@ export const ProductGrid: React.FC<{
           {visible.map((a) => {
             const inTicket = counts?.get(a.id) ?? 0;
             const off = a.availability !== 'available';
+            const sizeChips = rush && !off && a.variants.length > 1;
             return (
+              <div key={a.id} className="relative flex flex-col">
               <button
-                key={a.id}
                 onClick={() => choose(a)}
                 onContextMenu={(e) => {
                   if (onLongPress) {
@@ -270,6 +279,16 @@ export const ProductGrid: React.FC<{
                   </span>
                 )}
               </button>
+              {sizeChips && (
+                <div className="flex gap-1 mt-1" role="group" aria-label={`Tailles de ${a.name}`}>
+                  {a.variants.map((v) => (
+                    <button key={v.id} onClick={() => chooseVariant(a, v.id)} className="flex-1 min-h-[44px] rounded-lg border border-gray-200 bg-white text-xs font-bold hover:border-emerald-400 active:scale-[0.97]" title={`${a.name} ${v.label}`}>
+                      {v.label.length > 6 ? v.label.slice(0, 5) + '.' : v.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              </div>
             );
           })}
         </div>

@@ -131,7 +131,7 @@ posReportsRouter.get('/dashboard', requireAnyPermission('dashboard:view', 'repor
     kind: string;
     total: number;
   }[];
-  const paymentsByMethod: Record<string, number> = { cash: 0, card: 0, voucher: 0 };
+  const paymentsByMethod: Record<string, number> = { cash: 0, card: 0, voucher: 0, credit: 0 };
   payments.forEach((p) => (paymentsByMethod[p.method] += p.total));
 
   const sessions = db.prepare('SELECT id, opened_at, opened_by, status, difference_mil FROM cash_sessions WHERE opened_at >= ? AND opened_at < ? ORDER BY opened_at').all(start, end) as {

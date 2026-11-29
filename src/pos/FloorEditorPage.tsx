@@ -246,8 +246,8 @@ export const FloorEditorPage: React.FC = () => {
             </button>
           ))}
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await posApi.createArea(newArea.trim()); setNewArea(''); setAreaId(r.id); await floor.reload(); }); }}>
-            <input className={cx(inputCls, 'w-40 min-h-[40px] py-1')} placeholder="Nouvel espace" value={newArea} onChange={(e) => setNewArea(e.target.value)} />
-            <Btn size="sm" type="submit" disabled={!newArea.trim()}><Plus size={14} /></Btn>
+            <input className={cx(inputCls, 'w-40 min-h-[40px] py-1')} placeholder="Nouvel espace" aria-label="Nom du nouvel espace" value={newArea} onChange={(e) => setNewArea(e.target.value)} />
+            <Btn size="sm" type="submit" disabled={!newArea.trim()} aria-label="Ajouter l’espace" title="Ajouter l’espace"><Plus size={14} /></Btn>
           </form>
           {areaId && <Btn size="sm" variant="primary" onClick={() => setEditing('new')}><Plus size={14} /> Table</Btn>}
         </div>

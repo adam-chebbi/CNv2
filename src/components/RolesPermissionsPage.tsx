@@ -9,7 +9,7 @@ import {
 } from '../api/roles';
 import { ApiError } from '../api/client';
 import type { Role, RbacUser, PermissionModuleGroup } from '../data/rbacModel';
-import { groupPermissionsByModule, validateDraftRole } from '../data/rbacModel';
+import { groupPermissionsByModule, PERMISSIONS, RIGHT_PRESETS, validateDraftRole } from '../data/rbacModel';
 import { useAuth } from '../auth/AuthContext';
 
 interface RolesPermissionsPageProps {
@@ -579,6 +579,26 @@ const UserRightsPanel: React.FC<{ user: RbacUser; rolePermissions: string[]; onC
           <button onClick={onClose} aria-label="Fermer" className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"><X size={16} /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <section aria-label="Profils prêts à l’emploi" className="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-900 p-3 space-y-2">
+            <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">En un clic</p>
+            <div className="flex flex-wrap gap-2">
+              {RIGHT_PRESETS.map((preset) => {
+                const missing = preset.permissions.filter((k) => !fromRole.has(k) && !selected.has(k) && PERMISSIONS.some((p) => p.key === k));
+                return (
+                  <button
+                    key={preset.id}
+                    title={preset.description}
+                    disabled={missing.length === 0}
+                    onClick={() => setSelected((prev) => new Set([...prev, ...missing]))}
+                    className="min-h-[44px] px-3 rounded-xl border border-emerald-300 bg-white dark:bg-transparent text-xs font-semibold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    {preset.label}{missing.length > 0 ? ` (+${missing.length})` : ' ✓'}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-gray-600 dark:text-gray-400">Coche les droits du profil ; vérifiez puis « Enregistrer ». Vous pouvez ensuite décocher un droit.</p>
+          </section>
           {groups.map((g) => (
             <section key={g.module}>
               <h3 className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1.5">{g.moduleLabel}</h3>

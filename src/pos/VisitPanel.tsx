@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bell, Check, KeyRound, Plus, Receipt, RefreshCw, Users, X } from 'lucide-react';
+import { Bell, Check, KeyRound, Plus, QrCode, Receipt, RefreshCw, Users, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import type { CartLineInput } from '../data/pricing';
 import { newIdempotencyKey, usePosEvents } from '../hooks/usePosEvents';
@@ -118,6 +118,29 @@ const CancelRequestModal: React.FC<{ target: { type: 'line' | 'order' | 'visit';
         <input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
     </Modal>
+  );
+};
+
+// Banner at the top of a table: orders sent from the guests' phones, waiting for the team. Whoever
+// may validate does it here; the others see what is waiting (and that the manager is told).
+export const QrPendingBanner: React.FC<{ orders: Order[]; onChanged: () => void }> = ({ orders, onChanged }) => {
+  const { hasPermission } = useAuth();
+  const waiting = orders.filter((o) => o.status === 'pending_validation' || o.status === 'awaiting_customer');
+  if (orders.length === 0) return null;
+  const items = waiting.reduce((n, o) => n + o.lines.reduce((s, l) => s + l.quantity, 0), 0);
+  return (
+    <section role="status" className="rounded-2xl border-2 border-orange-400 bg-orange-50 p-3 space-y-2" aria-label="Commandes QR en attente">
+      <p className="flex items-center gap-2 text-sm font-bold text-orange-900">
+        <QrCode size={18} />
+        {waiting.length > 0
+          ? `${waiting.length} commande${waiting.length > 1 ? 's' : ''} QR en attente · ${items} article${items > 1 ? 's' : ''}`
+          : 'Commande QR refusée'}
+        {!hasPermission('orders:validate') && waiting.length > 0 && <span className="font-normal text-orange-800">— le gérant valide</span>}
+      </p>
+      {orders.map((o) => (
+        <PendingOrder key={o.id} order={o} onChanged={onChanged} />
+      ))}
+    </section>
   );
 };
 
@@ -249,14 +272,7 @@ export const VisitPanel: React.FC<{ visitId: string; sessionId: string | null; o
         </div>
       )}
 
-      {v.pendingOrders.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-sm font-semibold">Commandes du client à traiter</p>
-          {v.pendingOrders.map((o) => (
-            <PendingOrder key={o.id} order={o} onChanged={() => void visit.reload()} />
-          ))}
-        </div>
-      )}
+      <QrPendingBanner orders={v.pendingOrders} onChanged={() => void visit.reload()} />
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">

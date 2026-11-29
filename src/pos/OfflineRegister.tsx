@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Banknote, CreditCard, Printer, Ticket, WifiOff } from 'lucide-react';
 import { changeDue, type PricedCart } from '../data/pricing';
 import { formatDt, parseDtInput } from '../data/money';
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../data/cashSession';
+import { PAYMENT_METHOD_LABELS, TENDER_METHODS, type PaymentMethod } from '../data/cashSession';
 import { receiptDocument, type ReceiptSale } from '../data/receipts';
 import { newIdempotencyKey } from '../hooks/usePosEvents';
 import { nextOfflineRef, queueDelete, queuePut, syncQueue, useOfflineQueue, type OfflineSale } from './offline';
@@ -11,7 +11,7 @@ import { Btn, cx, ErrorNote, Field, inputCls, Modal, Money, dateTime, useAction 
 
 // Écrans de la caisse hors ligne (amélioration 05).
 
-const ICONS: Record<PaymentMethod, React.ComponentType<{ size?: number }>> = { cash: Banknote, card: CreditCard, voucher: Ticket };
+const ICONS: Record<PaymentMethod, React.ComponentType<{ size?: number }>> = { cash: Banknote, card: CreditCard, voucher: Ticket, credit: Ticket };
 
 // Provisional ticket printed while offline; the final CN-… number is given at synchronisation.
 const provisionalTicket = (sale: OfflineSale, cart: PricedCart): ReceiptSale => ({
@@ -93,7 +93,7 @@ export const OfflineSaleModal: React.FC<{
           </div>
           <div className="space-y-2">
             <div className="grid grid-cols-3 gap-2">
-              {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => {
+              {TENDER_METHODS.map((m) => {
                 const Icon = ICONS[m];
                 return (
                   // The card terminal needs the network: without it a card payment cannot be confirmed.

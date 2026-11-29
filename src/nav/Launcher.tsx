@@ -39,7 +39,7 @@ const openSub = (item: MenuItem, subId: string, go: Go) => go(subId === 'sales' 
 // The words people use in a café, so the search finds the screen even when they don't know its name.
 const SEARCH_WORDS: Record<string, string[]> = {
   dashboard: ['recette', 'chiffre', 'ca du jour', 'aujourd', 'combien', 'journée'],
-  pos: ['caisse', 'vendre', 'encaisser', 'ticket', 'table', 'commande', 'cuisine', 'bar', 'clôture', 'cloturer', 'fermer la caisse', 'ouvrir la caisse', 'session', 'écart', 'pointage', 'retard', 'heures', 'offert', 'remise', 'addition'],
+  pos: ['caisse', 'vendre', 'encaisser', 'ticket', 'table', 'commande', 'cuisine', 'bar', 'clôture', 'cloturer', 'fermer la caisse', 'ouvrir la caisse', 'session', 'écart', 'pointage', 'retard', 'heures', 'offert', 'remise', 'addition', 'ardoise', 'crédit', 'credit', 'kridi', 'rapport z', 'remboursement'],
   pos_admin: ['plus vendus', 'meilleures ventes', 'top', 'rapport', 'journal', 'prix', 'carte', 'menu', 'offre', 'happy hour', 'fidélité', 'points', 'imprimante', 'tiroir', 'qr', 'plan', 'tables', 'règles', 'clients', 'avis'],
   sales_mgmt: ['recette', 'ventes', 'chiffre', 'ca', 'plus vendus'],
   sales: ['recette', 'ventes', 'chiffre', 'ca'],

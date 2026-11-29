@@ -7,8 +7,8 @@ import { requireAnyPermission, requireAuth, requirePermission } from '../middlew
 import { recordActivity } from '../lib/activity.js';
 import { emitPosEvent } from '../lib/events.js';
 import { runIdempotent } from '../lib/idempotency.js';
-import { assertTableAccess, assignedTableIds, canSeeAllTables, currentWaiterOfTable } from '../lib/posAccess.js';
-import { actorOf, createOrder, fireHeldLines, openSaleForVisit, pendingOrdersOfVisit, priceCart, recomputeSale, saleDetail, validateOrder, type OrderRow } from '../lib/posService.js';
+import { assertTableAccess, assignedTableIds, canSeeAllTables, currentWaiterOfTable, hasPermission } from '../lib/posAccess.js';
+import { actorOf, createOrder, fireHeldLines, openSaleForVisit, pendingOrdersOfVisit, priceCart, recomputeSale, saleDetail, splitLine, validateOrder, type OrderRow } from '../lib/posService.js';
 import { serializeOrder } from '../lib/posService.js';
 import { cartLineSchema } from './posCatalog.js';
 import { visitCloseBlockers, floorExtensions, runVisitClosedHooks } from '../lib/floorState.js';
@@ -378,6 +378,75 @@ floorRouter.post('/floor/sections/:id/assign', requirePermission('tables:assign'
   res.json({ ok: true });
 }));
 
+// Relève (handover at shift change): a waiter gives their tables to a colleague in one step. A
+// section given whole is reassigned (history kept); an occupied table follows its new waiter until
+// it is released. New items are attributed to the colleague; the giver's notifications stop.
+const isServiceStaff = (userId: string): { id: string; full_name: string } | undefined =>
+  db
+    .prepare(
+      `SELECT u.id, u.full_name FROM users u JOIN roles r ON r.id = u.role_id
+       WHERE u.id = ? AND u.is_active = 1 AND (r.is_system = 1
+         OR EXISTS (SELECT 1 FROM role_permissions rp WHERE rp.role_id = r.id AND rp.permission_key = 'orders:take')
+         OR EXISTS (SELECT 1 FROM user_permissions up WHERE up.user_id = u.id AND up.permission_key = 'orders:take'))`
+    )
+    .get(userId) as { id: string; full_name: string } | undefined;
+
+floorRouter.get('/floor/handover', requireAnyPermission('tables:handover', 'tables:assign'), asyncHandler((req, res) => {
+  const user = req.user!;
+  const fromId = typeof req.query.from === 'string' && req.query.from ? req.query.from : user.id;
+  if (fromId !== user.id && !hasPermission(user, 'tables:assign')) throw new ApiError(403, 'Seul un responsable peut passer les tables d’un collègue.');
+  const ids = [...assignedTableIds(fromId)];
+  const tables = ids.length
+    ? (db.prepare(`SELECT t.id, t.name, v.id AS visit_id, v.opened_at FROM dining_tables t LEFT JOIN visits v ON v.table_id = t.id AND v.status = 'open' WHERE t.archived_at IS NULL AND t.id IN (${ids.map(() => '?').join(',')}) ORDER BY t.name`).all(...ids) as { id: string; name: string; visit_id: string | null; opened_at: string | null }[])
+    : [];
+  res.json({ fromId, tables: tables.map((t) => ({ id: t.id, name: t.name, occupied: Boolean(t.visit_id), openedAt: t.opened_at })) });
+}));
+
+floorRouter.post('/floor/handover', requireAnyPermission('tables:handover', 'tables:assign'), asyncHandler((req, res) => {
+  const body = z.object({ toWaiterId: z.string().min(1), tableIds: z.array(z.string().min(1)).min(1).max(200), fromWaiterId: z.string().optional() }).parse(req.body);
+  const user = req.user!;
+  const fromId = body.fromWaiterId ?? user.id;
+  if (fromId !== user.id && !hasPermission(user, 'tables:assign')) throw new ApiError(403, 'Seul un responsable peut passer les tables d’un collègue.');
+  if (body.toWaiterId === fromId) throw new ApiError(400, 'Choisissez un autre membre de l’équipe.');
+  const to = isServiceStaff(body.toWaiterId);
+  if (!to) throw new ApiError(404, 'Ce membre de l’équipe ne peut pas prendre de tables.');
+  const from = db.prepare('SELECT id, full_name FROM users WHERE id = ?').get(fromId) as { id: string; full_name: string } | undefined;
+  if (!from) throw notFound('Serveur');
+  const theirs = assignedTableIds(fromId);
+  const chosen = new Set(body.tableIds);
+  if ([...chosen].some((id) => !theirs.has(id))) throw new ApiError(403, `Une de ces tables n’est pas à ${from.id === user.id ? 'vous' : from.full_name}.`);
+  const now = new Date().toISOString();
+  const placeholders = [...chosen].map(() => '?').join(',');
+  const result = db.transaction(() => {
+    // Whole sections change hands (the colleague also gets the next guests at those tables).
+    const sections = db
+      .prepare('SELECT sa.id, sa.section_id, s.name FROM section_assignments sa JOIN sections s ON s.id = sa.section_id WHERE sa.waiter_id = ? AND sa.ends_at IS NULL')
+      .all(fromId) as { id: string; section_id: string; name: string }[];
+    const movedSections: string[] = [];
+    sections.forEach((sec) => {
+      const tableIds = (db.prepare('SELECT table_id FROM section_tables WHERE section_id = ?').all(sec.section_id) as { table_id: string }[]).map((r) => r.table_id);
+      if (tableIds.length === 0 || !tableIds.every((id) => chosen.has(id))) return;
+      db.prepare('UPDATE section_assignments SET ends_at = ? WHERE id = ?').run(now, sec.id);
+      db.prepare('INSERT INTO section_assignments (id, section_id, waiter_id, waiter_name, starts_at, assigned_by, previous_waiter_name) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+        randomUUID(), sec.section_id, to.id, to.full_name, now, user.fullName, from.full_name
+      );
+      movedSections.push(sec.name);
+    });
+    // Occupied tables: the colleague is in charge until the table is released.
+    const visits = db.prepare(`SELECT id, table_id FROM visits WHERE status = 'open' AND table_id IN (${placeholders})`).all(...chosen) as { id: string; table_id: string }[];
+    const upd = db.prepare('UPDATE visits SET primary_waiter_id = ?, primary_waiter_name = ?, handed_over_at = ?, handed_over_by = ? WHERE id = ?');
+    visits.forEach((v) => upd.run(to.id, to.full_name, now, user.fullName, v.id));
+    const names = (db.prepare(`SELECT name FROM dining_tables WHERE id IN (${placeholders}) ORDER BY name`).all(...chosen) as { name: string }[]).map((t) => t.name);
+    recordActivity('Salle', 'Relève', `${from.full_name} → ${to.full_name} : ${names.join(', ')}${movedSections.length ? ` (carrés : ${movedSections.join(', ')})` : ''}`, user.fullName, {
+      userId: user.id, entityType: 'handover', entityId: to.id, before: { waiter: from.full_name, tables: names }, after: { waiter: to.full_name, sections: movedSections },
+    });
+    return { tables: names, sections: movedSections, occupied: visits.length, to: to.full_name };
+  })();
+  emitPosEvent({ type: 'floor.changed' });
+  emitPosEvent({ type: 'actions.changed' });
+  res.json(result);
+}));
+
 floorRouter.get('/floor/sections/:id/history', requireAnyPermission('tables:assign'), asyncHandler((req, res) => {
   const rows = db.prepare('SELECT * FROM section_assignments WHERE section_id = ? ORDER BY starts_at DESC LIMIT 100').all(req.params.id) as {
     waiter_name: string;
@@ -628,7 +697,16 @@ floorRouter.post('/visits/:id/merge', requirePermission('tables:transfer'), asyn
 // Separate part of a table (fork): chosen items go to a free table, with their own visit and bill.
 // Refused once the bill has a payment or is split; moving everything is a transfer instead.
 floorRouter.post('/visits/:id/fork', requirePermission('tables:transfer'), asyncHandler((req, res) => {
-  const body = z.object({ toTableId: z.string().min(1), lineIds: z.array(z.string().min(1)).min(1).max(200), covers: z.number().int().min(1).max(100).nullable().optional() }).parse(req.body);
+  // items: how many units of each line leave (2 express: 1 stays, 1 goes). lineIds = whole lines.
+  const body = z
+    .object({
+      toTableId: z.string().min(1),
+      lineIds: z.array(z.string().min(1)).max(200).optional(),
+      items: z.array(z.object({ lineId: z.string().min(1), quantity: z.number().int().min(1).max(999) })).max(200).optional(),
+      covers: z.number().int().min(1).max(100).nullable().optional(),
+    })
+    .refine((b) => (b.items?.length ?? 0) + (b.lineIds?.length ?? 0) > 0, { message: 'Choisissez au moins un article.' })
+    .parse(req.body);
   const user = req.user!;
   const source = getVisit(req.params.id);
   if (source.status !== 'open') throw new ApiError(409, 'Cette visite est clôturée.');
@@ -642,12 +720,19 @@ floorRouter.post('/visits/:id/fork', requirePermission('tables:transfer'), async
   if (sale.paid_mil > 0) throw new ApiError(409, 'L’addition a déjà un règlement : séparez avec « Partager l’addition ».');
   if (db.prepare('SELECT 1 FROM sale_splits WHERE sale_id = ?').get(sale.id)) throw new ApiError(409, 'L’addition est déjà partagée.');
   const active = db
-    .prepare("SELECT l.id FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id WHERE o.sale_id = ? AND o.status = 'validated' AND l.status = 'active'")
-    .all(sale.id) as { id: string }[];
-  const activeIds = new Set(active.map((l) => l.id));
-  const chosen = [...new Set(body.lineIds)];
-  if (chosen.some((id) => !activeIds.has(id))) throw new ApiError(400, 'Un des articles ne fait plus partie de l’addition.');
-  if (chosen.length === activeIds.size) throw new ApiError(400, 'Tous les articles sont choisis : utilisez « Déplacer ».');
+    .prepare("SELECT l.id, l.quantity FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id WHERE o.sale_id = ? AND o.status = 'validated' AND l.status = 'active'")
+    .all(sale.id) as { id: string; quantity: number }[];
+  const qtyOf = new Map(active.map((l) => [l.id, l.quantity]));
+  const wanted = new Map<string, number>();
+  (body.lineIds ?? []).forEach((id) => wanted.set(id, qtyOf.get(id) ?? 0));
+  (body.items ?? []).forEach((i) => wanted.set(i.lineId, i.quantity));
+  for (const [id, q] of wanted) {
+    if (!qtyOf.has(id)) throw new ApiError(400, 'Un des articles ne fait plus partie de l’addition.');
+    if (q > qtyOf.get(id)!) throw new ApiError(400, 'Quantité à séparer supérieure à celle de l’addition.');
+  }
+  const totalUnits = active.reduce((s, l) => s + l.quantity, 0);
+  const movedUnits = [...wanted.values()].reduce((s, q) => s + q, 0);
+  if (movedUnits === totalUnits) throw new ApiError(400, 'Tous les articles sont choisis : utilisez « Déplacer ».');
   const from = getTable(source.table_id);
   const created = db.transaction(() => {
     const by = actorOf(user);
@@ -658,10 +743,12 @@ floorRouter.post('/visits/:id/fork', requirePermission('tables:transfer'), async
     const now = new Date().toISOString();
     db.prepare('UPDATE pos_orders SET validated_by_id = ?, validated_by = ?, validated_at = ? WHERE id = ?').run(user.id, user.fullName, now, order.id);
     const move = db.prepare('UPDATE pos_order_lines SET order_id = ? WHERE id = ?');
+    const chosen: string[] = [];
+    wanted.forEach((q, id) => chosen.push(q < qtyOf.get(id)! ? splitLine(id, q, user.fullName) : id));
     chosen.forEach((id) => move.run(order.id, id));
     recomputeSale(sale.id);
     recomputeSale(newSale.id);
-    recordActivity('Salle', 'Séparation de table', `${from.name} → ${to.name} (${chosen.length} article(s))`, user.fullName, { userId: user.id, entityType: 'visit', entityId: visit.id, before: { table: from.name, lines: chosen }, after: { table: to.name } });
+    recordActivity('Salle', 'Séparation de table', `${from.name} → ${to.name} (${movedUnits} article(s))`, user.fullName, { userId: user.id, entityType: 'visit', entityId: visit.id, before: { table: from.name, lines: chosen }, after: { table: to.name } });
     return visit;
   })();
   emitPosEvent({ type: 'floor.changed' });

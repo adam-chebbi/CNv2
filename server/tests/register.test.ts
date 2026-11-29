@@ -233,7 +233,7 @@ test('cash movements and closing: expected cash, difference and mandatory commen
 test('expected cash formula from the cahier des charges: 100 + 200 − 50 − 10 = 240 DT', () => {
   const s = summarizeSession({
     openingFloatMil: 100_000,
-    paymentsByMethod: { cash: 190_000, card: 0, voucher: 0 }, // 200 collected − 10 refunded
+    paymentsByMethod: { cash: 190_000, card: 0, voucher: 0, credit: 0 }, // 200 collected − 10 refunded
     cashRefundsMil: 10_000,
     cashInMil: 0,
     cashOutMil: 50_000,

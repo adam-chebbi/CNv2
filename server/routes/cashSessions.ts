@@ -65,7 +65,7 @@ export const computeSessionSummary = (session: SessionRow): SessionSummary => {
   const byMethod = db
     .prepare('SELECT method, SUM(amount_mil) AS total FROM pos_payments WHERE session_id = ? GROUP BY method')
     .all(session.id) as { method: PaymentMethod; total: number }[];
-  const paymentsByMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, voucher: 0 };
+  const paymentsByMethod: Record<PaymentMethod, number> = { cash: 0, card: 0, voucher: 0, credit: 0 };
   byMethod.forEach((r) => (paymentsByMethod[r.method] = r.total));
   const refunds = db
     .prepare("SELECT COALESCE(SUM(-amount_mil), 0) AS total FROM pos_payments WHERE session_id = ? AND method = 'cash' AND kind = 'refund'")

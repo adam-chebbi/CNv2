@@ -457,7 +457,7 @@ const AreaPanel: React.FC<{ geometry: AreaGeometry; assets: FloorAsset[]; onChan
         <p className="text-sm font-semibold flex items-center gap-1.5">
           <ImageIcon size={15} /> Plan d’architecte (calque)
         </p>
-        <select className={inputCls} value={g.backgroundAssetId ?? ''} onChange={(e) => onChange({ backgroundAssetId: e.target.value || null })}>
+        <select aria-label="Plan d’architecte (calque)" className={inputCls} value={g.backgroundAssetId ?? ''} onChange={(e) => onChange({ backgroundAssetId: e.target.value || null })}>
           <option value="">Aucun</option>
           {backgrounds.map((a) => (
             <option key={a.id} value={a.id}>

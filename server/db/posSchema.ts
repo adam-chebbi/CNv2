@@ -682,6 +682,7 @@ export const applyPosSchema = (db: Db): void => {
   applyFloorDesign(db);
   applySplitBills(db);
   db.exec(INSIGHTS);
+  applyCaisseUpgrades(db);
   // A register exists out of the box; more can be added from the settings.
   const hasRegister = db.prepare('SELECT 1 FROM cash_registers LIMIT 1').get();
   if (!hasRegister) {
@@ -886,3 +887,120 @@ CREATE TABLE IF NOT EXISTS stock_reorder_settings (
   updated_at TEXT NOT NULL
 );
 `;
+
+// --- Caisse, salle et QR (lot du 29/11/2026) -----------------------------------------------------
+// Ardoise (customer credit), per-line offers, refund requests, call reasons, table handover and
+// loyalty by phone number. Additive, like everything above.
+const CAISSE_UPGRADES = `
+-- Ardoise: a regular who pays later. Name and phone are enough (no online account needed).
+CREATE TABLE IF NOT EXISTS credit_accounts (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  limit_mil INTEGER CHECK (limit_mil IS NULL OR limit_mil >= 0),
+  note TEXT,
+  archived_at TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- What the account owes moves only through this ledger: a charge (sale put on the ardoise) or a
+-- settlement (the customer pays, in cash or by card, in an open cash session).
+CREATE TABLE IF NOT EXISTS credit_entries (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES credit_accounts(id),
+  kind TEXT NOT NULL CHECK (kind IN ('charge', 'settlement')),
+  amount_mil INTEGER NOT NULL CHECK (amount_mil > 0),
+  sale_id TEXT,
+  payment_id TEXT,
+  session_id TEXT,
+  method TEXT CHECK (method IS NULL OR method IN ('cash', 'card')),
+  movement_id TEXT,
+  note TEXT,
+  created_by_id TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_credit_entries_account ON credit_entries(account_id);
+CREATE INDEX IF NOT EXISTS idx_credit_entries_session ON credit_entries(session_id);
+
+-- A cashier asks to refund a paid ticket; a manager decides. Approval runs the credit note.
+CREATE TABLE IF NOT EXISTS refund_requests (
+  id TEXT PRIMARY KEY,
+  sale_id TEXT NOT NULL REFERENCES pos_sales(id),
+  line_ids TEXT NOT NULL,
+  amount_mil INTEGER NOT NULL,
+  refund_mil INTEGER NOT NULL,
+  method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'voucher')),
+  session_id TEXT NOT NULL,
+  stock_treatment TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected')),
+  requester_id TEXT NOT NULL,
+  requester_name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  decided_by_id TEXT,
+  decided_by TEXT,
+  decided_at TEXT,
+  decision_note TEXT,
+  adjustment_id TEXT
+);
+
+-- A phone that gave its number on a table page: recognised on the next visit (only a hash is kept).
+CREATE TABLE IF NOT EXISTS loyalty_devices (
+  token_hash TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  created_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL
+);
+`;
+
+const applyCaisseUpgrades = (db: Db): void => {
+  db.exec(CAISSE_UPGRADES);
+  // Payments: the ardoise is a payment mode of its own ('credit'), tied to a credit account.
+  // SQLite cannot change a CHECK constraint, so the table is rebuilt once.
+  const ddl = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'pos_payments'").get() as { sql: string } | undefined)?.sql ?? '';
+  if (ddl && !ddl.includes("'credit'")) {
+    const cols = [...columnsOf(db, 'pos_payments')];
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE pos_payments_new (
+          id TEXT PRIMARY KEY,
+          sale_id TEXT NOT NULL REFERENCES pos_sales(id),
+          session_id TEXT NOT NULL REFERENCES cash_sessions(id),
+          method TEXT NOT NULL CHECK (method IN ('cash', 'card', 'voucher', 'credit')),
+          kind TEXT NOT NULL DEFAULT 'payment' CHECK (kind IN ('payment', 'refund')),
+          amount_mil INTEGER NOT NULL,
+          tendered_mil INTEGER,
+          change_mil INTEGER NOT NULL DEFAULT 0,
+          note TEXT,
+          created_by_id TEXT NOT NULL,
+          created_by TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          split_id TEXT,
+          credit_account_id TEXT
+        );
+        INSERT INTO pos_payments_new (${cols.join(', ')}) SELECT ${cols.join(', ')} FROM pos_payments;
+        DROP TABLE pos_payments;
+        ALTER TABLE pos_payments_new RENAME TO pos_payments;
+        CREATE INDEX IF NOT EXISTS idx_pos_payments_session ON pos_payments(session_id);
+        CREATE INDEX IF NOT EXISTS idx_pos_payments_sale ON pos_payments(sale_id);
+      `);
+    })();
+  }
+  addColumn(db, 'pos_payments', 'credit_account_id', 'credit_account_id TEXT');
+  // "Offert" on one line: who offered it, when and why (the line keeps its price, discounted to 0).
+  addColumn(db, 'pos_order_lines', 'offered_by_id', 'offered_by_id TEXT');
+  addColumn(db, 'pos_order_lines', 'offered_by', 'offered_by TEXT');
+  addColumn(db, 'pos_order_lines', 'offered_at', 'offered_at TEXT');
+  addColumn(db, 'pos_order_lines', 'offer_reason', 'offer_reason TEXT');
+  // Why the guest called: water, sugar, napkins, bill in cash / by card…
+  addColumn(db, 'service_requests', 'reason', 'reason TEXT');
+  addColumn(db, 'table_calls', 'reason', 'reason TEXT');
+  // Table handed to a colleague at shift change: the colleague is in charge until the table is released.
+  addColumn(db, 'visits', 'handed_over_at', 'handed_over_at TEXT');
+  addColumn(db, 'visits', 'handed_over_by', 'handed_over_by TEXT');
+  // Loyalty by phone number, without an online account.
+  addColumn(db, 'customers', 'kind', "kind TEXT NOT NULL DEFAULT 'account'");
+};

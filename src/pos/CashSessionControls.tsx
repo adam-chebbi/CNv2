@@ -227,7 +227,7 @@ export const CloseSessionModal: React.FC<{ session: CashSessionDetail; onClose: 
           <p className="font-semibold text-gray-700">Récapitulatif</p>
           {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
             <p key={m} className="flex justify-between">
-              <span>{PAYMENT_METHOD_LABELS[m]}</span> <Money mil={s.paymentsByMethod[m]} />
+              <span>{PAYMENT_METHOD_LABELS[m]}</span> <Money mil={s.paymentsByMethod[m] ?? 0} />
             </p>
           ))}
           <hr className="my-2" />
@@ -275,6 +275,13 @@ export const CloseSessionModal: React.FC<{ session: CashSessionDetail; onClose: 
   );
 };
 
+// Rapport Z (closed session) or X (session still open): printed on 80 mm paper by the browser.
+export const printZReport = async (sessionId: string): Promise<void> => {
+  const { document } = await posApi.zReport(sessionId);
+  const { printDocument } = await import('./ticket');
+  await printDocument(document);
+};
+
 export const SessionBar: React.FC<{ session: CashSessionDetail; onChange: (s: CashSessionDetail | null) => void }> = ({ session, onChange }) => {
   const { hasPermission } = useAuth();
   const [modal, setModal] = useState<'movement' | 'close' | null>(null);
@@ -306,6 +313,8 @@ export const SessionBar: React.FC<{ session: CashSessionDetail; onChange: (s: Ca
           onDone={() => {
             setModal(null);
             onChange(null);
+            // The Z report prints right after the closing (also reprintable from « Sessions de caisse »).
+            void printZReport(session.id).catch(() => undefined);
           }}
         />
       )}

@@ -3,12 +3,17 @@ import type { Millimes } from './money';
 // Cash session arithmetic (ouverture, mouvements, clôture). Pure functions shared by the server,
 // which records the closing figures, and the closing screen, which shows them live.
 
-export type PaymentMethod = 'cash' | 'card' | 'voucher';
+// 'credit' = put on the customer's ardoise (paid later): revenue of the day, never cash in the drawer.
+export type PaymentMethod = 'cash' | 'card' | 'voucher' | 'credit';
+
+// Money actually handed over at the till (the ardoise is chosen apart: it needs a customer).
+export const TENDER_METHODS: PaymentMethod[] = ['cash', 'card', 'voucher'];
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: 'Espèces',
   card: 'TPE',
   voucher: 'Ticket restaurant',
+  credit: 'Ardoise',
 };
 
 export interface SessionFigures {
@@ -34,7 +39,7 @@ export const summarizeSession = (f: SessionFigures): SessionSummary => {
     ...f,
     cashSalesMil,
     expectedCashMil: f.openingFloatMil + cashSalesMil + f.cashInMil - f.cashOutMil - f.cashRefundsMil,
-    revenueMil: f.paymentsByMethod.cash + f.paymentsByMethod.card + f.paymentsByMethod.voucher,
+    revenueMil: f.paymentsByMethod.cash + f.paymentsByMethod.card + f.paymentsByMethod.voucher + (f.paymentsByMethod.credit ?? 0),
   };
 };
 

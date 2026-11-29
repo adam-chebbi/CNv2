@@ -22,7 +22,7 @@ export const RegisterPage: React.FC = () => {
   const catalog = useLoader(() => withCache('catalog', () => posApi.catalog()), []);
   const discounts = useLoader(() => withCache('discounts', () => posApi.discounts()), []);
   const floor = useLoader(() => posApi.floor(), []);
-  const assets = useLoader(() => posApi.floorAssets().catch(() => []), []);
+  // The register plan is drawn in plain colours: no texture library to download (2D only).
   const favorites = useLoader(() => posApi.favorites().catch(() => [] as string[]), []);
   const settings = useLoader(() => withCache('settings', () => posApi.settings()), []);
   const [target, setTargetState] = useState<OrderTarget | null>(null);
@@ -123,7 +123,7 @@ export const RegisterPage: React.FC = () => {
     content = (
       <PlanScreen
         floor={floor.data}
-        assets={assets.data ?? []}
+        assets={[]}
         error={floor.error}
         onOpen={(visitId, opts) => setTarget({ kind: 'table', visitId, ...opts })}
         onCounter={() => setTarget({ kind: 'counter' })}

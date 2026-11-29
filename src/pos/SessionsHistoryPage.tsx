@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Vault } from 'lucide-react';
+import { Printer, Vault } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../data/cashSession';
 import { parseDtInput } from '../data/money';
 import { posApi, type CashSessionDetail } from './api';
+import { printZReport } from './CashSessionControls';
 import { Badge, Btn, Card, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, Modal, Money, PageHeader, useAction, useLoader } from './ui';
 
 // Historique des sessions de caisse: opening, movements, closing summary, differences and
@@ -28,9 +29,12 @@ const SessionDetail: React.FC<{ id: string; onClose: () => void }> = ({ id, onCl
             <p>Ouverte par {s.openedBy} le {dateTime(s.openedAt)} {s.openingComment && `(« ${s.openingComment} »)`}</p>
             {s.closedAt && <p>Clôturée par {s.closedBy} le {dateTime(s.closedAt)}</p>}
             <p>{s.ticketCount} ticket(s) réglé(s)</p>
+            <Btn size="sm" busy={busy} onClick={() => run(() => printZReport(s.id))}>
+              <Printer size={14} /> {s.status === 'closed' ? 'Imprimer le rapport Z' : 'Imprimer le rapport X (provisoire)'}
+            </Btn>
             <hr className="my-2" />
             {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => (
-              <p key={m} className="flex justify-between"><span>{PAYMENT_METHOD_LABELS[m]}</span> <Money mil={s.summary.paymentsByMethod[m]} /></p>
+              <p key={m} className="flex justify-between"><span>{PAYMENT_METHOD_LABELS[m]}</span> <Money mil={s.summary.paymentsByMethod[m] ?? 0} /></p>
             ))}
             <p className="flex justify-between font-semibold"><span>Total encaissé</span> <Money mil={s.summary.revenueMil} /></p>
             <hr className="my-2" />

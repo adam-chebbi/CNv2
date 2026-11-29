@@ -136,6 +136,10 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'pos:history', module: 'pos', moduleLabel: 'Caisse', label: 'Historique des tickets', description: 'Rechercher et consulter les tickets (numéro, date, table).' },
   { key: 'pos:reprint', module: 'pos', moduleLabel: 'Caisse', label: 'Réimprimer', description: 'Réimprimer un ticket (duplicata, sans créer de vente).' },
   { key: 'pos:correct', module: 'pos', moduleLabel: 'Caisse', label: 'Corriger une vente encaissée', description: 'Annuler ou corriger une vente déjà réglée par un avoir, avec remboursement éventuel.', sensitive: true },
+  { key: 'pos:credit', module: 'pos', moduleLabel: 'Caisse', label: 'Mettre sur l’ardoise', description: "Régler une vente sur l'ardoise d'un client habitué (dans la limite de son plafond) et encaisser ce qu'il rembourse.", sensitive: true },
+  { key: 'credit:manage', module: 'pos', moduleLabel: 'Caisse', label: 'Gérer les ardoises', description: 'Voir qui doit quoi, fixer le plafond de chaque client, archiver une ardoise.', sensitive: true },
+  { key: 'pos:offer', module: 'pos', moduleLabel: 'Caisse', label: 'Offrir un article', description: 'Offrir un article de l’addition (café pour un habitué, boisson de l’équipe), avec un motif, dans le plafond journalier.', sensitive: true },
+  { key: 'pos:refund_request', module: 'pos', moduleLabel: 'Caisse', label: 'Demander un remboursement', description: 'Demander le remboursement d’un ticket réglé ; le gérant ou la direction décide.' },
   { key: 'pos:settings', module: 'pos', moduleLabel: 'Caisse', label: 'Paramétrer', description: "Régler la caisse : plafond de remise, zone de consommation, FAQ, lien d'avis Google.", sensitive: true },
 
   // --- Sessions de caisse ------------------------------------------------------------------------
@@ -154,6 +158,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'rules:service', module: 'floor', moduleLabel: 'Salle & tables', label: 'Règles du service', description: 'Modifier les règles de service ouvertes au gérant (commandes QR : activation, ajouts, demandes en attente, addition, avis).' },
   { key: 'tables:transfer', module: 'floor', moduleLabel: 'Salle & tables', label: 'Transférer / fusionner des tables', description: 'Déplacer une table occupée vers une autre table libre, ou fusionner deux tables en une seule addition.' },
   { key: 'floor:assets', module: 'floor', moduleLabel: 'Salle & tables', label: 'Bibliothèque 3D', description: 'Ajouter des textures, modèles 3D et images de fond à la bibliothèque du plan de salle.' },
+  { key: 'tables:handover', module: 'floor', moduleLabel: 'Salle & tables', label: 'Passer ses tables', description: 'À la relève, donner ses tables (et ses carrés) à un collègue ; les notifications le suivent.' },
   { key: 'visits:manage', module: 'floor', moduleLabel: 'Salle & tables', label: 'Ouvrir / libérer une table', description: 'Ouvrir une visite (code client), saisir les couverts, libérer la table.' },
 
   // --- Commandes & préparation ------------------------------------------------------------------
@@ -298,6 +303,37 @@ export const PROFILE_STARTER_PERMISSIONS: Record<string, string[]> = {
   [BAR_ROLE_NAME]: ['prep:bar', 'prep:update'],
 };
 
+// Ready-made sets of "if granted" rights, applied in one tap from a person's rights panel. The
+// Gérant role is minimal by design; "Gérant complet" gives one trusted manager the whole day-to-day
+// running of the café (till and closing, discounts, deliveries, losses, schedule, reports).
+export const RIGHT_PRESETS: { id: string; label: string; description: string; permissions: string[] }[] = [
+  {
+    id: 'gerant_complet',
+    label: 'Gérant complet',
+    description: 'Caisse et clôture, remises et offerts, ardoises, tickets et avoirs, livraisons et pertes, planning, rapports.',
+    permissions: [
+      'dashboard:view', 'sales:view', 'reports:view', 'insights:view', 'activity_log:view', 'stats:team',
+      'pos:sell', 'pos:collect', 'pos:discount', 'pos:history', 'pos:reprint', 'pos:correct', 'pos:offer', 'pos:credit', 'credit:manage',
+      'cash:view', 'cash:open', 'cash:movement', 'cash:close',
+      'tables:assign', 'tables:transfer', 'tables:handover', 'rules:service',
+      'stock:view', 'stock:manage', 'stock:inventory', 'purchases:view', 'purchases:receive',
+      'hr:view', 'timeclock:team', 'equipment:view', 'customers:manage', 'expenses:view', 'expenses:create',
+    ],
+  },
+  {
+    id: 'caisse_confirmee',
+    label: 'Caissier confirmé',
+    description: 'Remises, offerts et ardoises à la caisse, sans clôture corrigée ni avoir direct.',
+    permissions: ['pos:discount', 'pos:offer', 'pos:credit', 'pos:refund_request', 'tables:transfer'],
+  },
+  {
+    id: 'chef_de_rang',
+    label: 'Chef de rang',
+    description: 'Valide les commandes QR, gère les carrés et la relève, décide des annulations.',
+    permissions: ['orders:validate', 'tables:all', 'tables:assign', 'tables:transfer', 'tables:handover', 'cancel:approve', 'actions:view'],
+  },
+];
+
 export const PROFILE_DESCRIPTIONS: Record<string, string> = {
   [DIRECTION_ROLE_NAME]: 'Direction de Café Noir : administration complète (caisse, paramètres, utilisateurs, salle, clients, équipe, stocks, rapports).',
   [CAISSE_ROLE_NAME]: 'Caisse : ventes, additions, règlements, mouvements et sessions de caisse.',
@@ -356,6 +392,16 @@ export const PROFILE_GRANT_WAVES: { flag: string; grants: Record<string, string[
       ],
       [CAISSE_ROLE_NAME]: ['orders:validate'],
       [SERVEUR_ROLE_NAME]: ['orders:validate'],
+    },
+  },
+  {
+    // Ardoise, offert par article, demande de remboursement, relève des tables (29/11/2026).
+    flag: 'rbac_wave_caisse_2911',
+    grants: {
+      [DIRECTION_ROLE_NAME]: ['pos:credit', 'credit:manage', 'pos:offer', 'pos:refund_request', 'tables:handover'],
+      [GERANT_ROLE_NAME]: ['pos:offer', 'tables:handover'],
+      [CAISSE_ROLE_NAME]: ['pos:credit', 'pos:offer', 'pos:refund_request', 'tables:handover'],
+      [SERVEUR_ROLE_NAME]: ['tables:handover'],
     },
   },
 ];

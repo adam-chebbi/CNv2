@@ -276,11 +276,12 @@ const correctionSchema = z.object({
   refund: z.object({ sessionId: z.string().min(1), method: z.enum(['cash', 'card', 'voucher']), amountMil: z.number().int().positive() }).nullable(),
 });
 
-cancellationsRouter.post('/sales/:id/corrections', requirePermission('pos:correct'), (req, res) => {
-  const body = correctionSchema.parse(req.body);
-  const user = req.user!;
-  runIdempotent(req, res, `sale-correction:${req.params.id}`, () => {
-    const sale = getSaleRow(req.params.id);
+export type CorrectionInput = z.infer<typeof correctionSchema>;
+
+// Credit note on a paid sale (avoir), with an optional refund taken from an open session. Shared by
+// the manager's direct correction and the approval of a cashier's refund request.
+export const applySaleCorrection = (saleId: string, body: CorrectionInput, user: AuthedUser) => {
+    const sale = getSaleRow(saleId);
     if (sale.status !== 'completed') throw new ApiError(409, 'Seule une vente réglée se corrige par un avoir.');
     const lines = db
       .prepare(
@@ -327,10 +328,25 @@ cancellationsRouter.post('/sales/:id/corrections', requirePermission('pos:correc
       user.fullName,
       { userId: user.id, entityType: 'pos_sale', entityId: sale.id, after: { amount, lines: lines.map((l) => l.display_name), refund: body.refund, stockTreatment: body.stockTreatment } }
     );
-    return { status: 201, body: { adjustmentId: id, amountMil: amount, sale: saleDetail(sale.id), adjustments: adjustmentsOf(sale.id) } };
-  });
+    return { adjustmentId: id, amountMil: amount, sale: saleDetail(sale.id), adjustments: adjustmentsOf(sale.id) };
+};
+
+cancellationsRouter.post('/sales/:id/corrections', requirePermission('pos:correct'), (req, res) => {
+  const body = correctionSchema.parse(req.body);
+  const user = req.user!;
+  runIdempotent(req, res, `sale-correction:${req.params.id}`, () => ({ status: 201, body: applySaleCorrection(req.params.id, body, user) }));
   emitPosEvent({ type: 'cash.changed' });
 });
+
+// The value a credit note would take back for these lines (ticket discounts included).
+export const correctionAmount = (saleId: string, lineIds: string[]): number => {
+  const sale = getSaleRow(saleId);
+  const detail = saleDetail(sale.id);
+  const allLines = detail.orders.flatMap((o) => o.lines).filter((l) => l.status === 'active');
+  const linesGross = allLines.reduce((s, l) => s + l.totalMil, 0);
+  const selectedGross = allLines.filter((l) => lineIds.includes(l.id)).reduce((s, l) => s + l.totalMil, 0);
+  return linesGross > 0 ? Math.round((selectedGross * sale.total_mil) / linesGross) : 0;
+};
 
 export const adjustmentsOf = (saleId: string) =>
   (db.prepare('SELECT * FROM sale_adjustments WHERE sale_id = ? ORDER BY created_at').all(saleId) as {

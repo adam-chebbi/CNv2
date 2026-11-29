@@ -15,7 +15,7 @@ import { OfflineSaleModal } from '../OfflineRegister';
 import { PaymentPanel } from '../PaymentPanel';
 import { TableTransferModal } from '../TableTransfer';
 import { printBill } from '../ticket';
-import { PendingOrder, VisitPanel } from '../VisitPanel';
+import { QrPendingBanner, VisitPanel } from '../VisitPanel';
 import { Badge, Btn, cx, elapsed, ErrorNote, Loading, Modal, Money, time, useAction, useLoader, useNow } from '../ui';
 
 // Caisse — screen B: products on the left (the only part that scrolls), the ticket on the right,
@@ -66,6 +66,23 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   useEffect(() => writeDraft(target, { lines, serviceType }), [lines, serviceType]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLines = (next: CartLineInput[] | ((p: CartLineInput[]) => CartLineInput[])) => setLinesState(next);
   const [pendingQty, setPendingQty] = useState(0);
+  // Rush mode is remembered on this register (busy hours: match night, Ramadan evenings).
+  const [rush, setRush] = useState(() => {
+    try {
+      return localStorage.getItem('cn_rush') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleRush = () =>
+    setRush((r) => {
+      try {
+        localStorage.setItem('cn_rush', r ? '0' : '1');
+      } catch {
+        /* not kept */
+      }
+      return !r;
+    });
   const add = (l: CartLineInput) => {
     setLines((p) => addLine(p, l));
     setPendingQty(0);
@@ -283,7 +300,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await posApi.doneRequest(r.refId); await actions.reload(); })}>Fait</Btn>
           </div>
         ))}
-        {v?.pendingOrders.map((o) => <PendingOrder key={o.id} order={o} onChanged={() => void visit.reload()} />)}
+        {v && <QrPendingBanner orders={v.pendingOrders} onChanged={() => void visit.reload()} />}
 
         {sends.map((o, i) => (
           <div key={o.id}>
@@ -360,7 +377,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
               <Btn size="sm" disabled={!openSale || openSale.totalMil === 0} busy={busy} onClick={() => run(async () => { const r = await posApi.printBill(openSale!.id, registerId, session?.id ?? null); if (!r.queued) await printBill(openSale!, r.document); })}>
                 <Printer size={14} /> Addition
               </Btn>
-              <Btn size="sm" disabled={!openSale || openSale.totalMil === 0 || !hasPermission('pos:collect')} onClick={payTable}>
+              <Btn size="sm" disabled={!openSale || (openSale.totalMil === 0 && !openSale.orders.some((o) => o.status === 'validated' && o.lines.some((l) => l.status === 'active'))) || !hasPermission('pos:collect')} onClick={payTable}>
                 <Split size={14} /> Partager
               </Btn>
               <Btn size="sm" onClick={() => setPanel('details')}>
@@ -397,6 +414,14 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             <p className="text-base font-bold truncate">{title}</p>
             <p className="text-xs text-gray-500 truncate">{subtitle}</p>
           </button>
+          <button
+            onClick={() => toggleRush()}
+            aria-pressed={rush}
+            title={rush ? 'Mode rush activé : un appui ajoute la taille par défaut' : 'Mode rush : ajouter sans ouvrir la fenêtre des tailles'}
+            className={cx('min-h-[44px] px-3 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 border', rush ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600')}
+          >
+            <Zap size={15} /> Rush
+          </button>
           {pendingQty > 0 && (
             <button onClick={() => setPendingQty(0)} className="min-h-[44px] px-3 rounded-xl bg-gray-900 text-white text-sm font-bold" title="Quantité du prochain produit (touchez pour annuler)">
               × {pendingQty}
@@ -412,6 +437,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             counts={counts}
             searchRef={searchRef}
             pendingQty={pendingQty}
+            rush={rush}
             onAdd={add}
             onLongPress={hasPermission('pos:sell') ? (a) => void toggleAvailability(a.id, a.availability) : undefined}
           />

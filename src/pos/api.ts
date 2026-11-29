@@ -70,8 +70,25 @@ export const posApi = {
   counterSale: (body: { sessionId: string; serviceType: 'dine_in' | 'takeaway'; lines: CartLineInput[]; customerId?: string | null }, key: string) =>
     apiPostOnce<SaleDetail>('/pos/sales/counter', body, key),
   sale: (id: string) => apiGet<SaleDetail>(`/pos/sales/${id}`),
-  pay: (saleId: string, body: { sessionId: string; method: PaymentMethod; amountMil: number }, key: string) =>
+  pay: (saleId: string, body: { sessionId: string; method: PaymentMethod; amountMil: number; creditAccountId?: string }, key: string) =>
     apiPostOnce<{ sale: SaleDetail; payment: { id: string; amountMil: number; changeMil: number } }>(`/pos/sales/${saleId}/payments`, body, key),
+  closeFreeSale: (saleId: string) => apiPost<SaleDetail>(`/pos/sales/${saleId}/close-free`),
+  offerLine: (saleId: string, lineId: string, reason: string) => apiPost<SaleDetail>(`/pos/sales/${saleId}/lines/${lineId}/offer`, { reason }),
+  unofferLine: (saleId: string, lineId: string) => apiDelete<SaleDetail>(`/pos/sales/${saleId}/lines/${lineId}/offer`),
+  // --- Ardoise
+  creditAccounts: (q = '', archived = false) => apiGet<CreditAccount[]>(`/pos/credit-accounts?q=${encodeURIComponent(q)}${archived ? '&archived=1' : ''}`),
+  creditAccount: (id: string) => apiGet<CreditAccount & { entries: CreditEntry[] }>(`/pos/credit-accounts/${id}`),
+  createCreditAccount: (a: { name: string; phone?: string | null; limitMil?: number | null; note?: string | null }) => apiPost<CreditAccount>('/pos/credit-accounts', a),
+  updateCreditAccount: (id: string, a: { name: string; phone?: string | null; limitMil?: number | null; note?: string | null; archived?: boolean }) => apiPut<CreditAccount>(`/pos/credit-accounts/${id}`, a),
+  settleCredit: (id: string, body: { sessionId: string; method: 'cash' | 'card'; amountMil: number; note?: string }, key: string) =>
+    apiPostOnce<CreditAccount>(`/pos/credit-accounts/${id}/settlements`, body, key),
+  // --- Rapport Z, demandes de remboursement
+  zReport: (sessionId: string) => apiGet<{ report: import('../data/zReport').ZReport; document: import('../data/receipts').PrintDocument }>(`/pos/cash-sessions/${sessionId}/z-report`),
+  refundRequests: (status?: string) => apiGet<RefundRequest[]>(`/pos/refund-requests${status ? `?status=${status}` : ''}`),
+  requestRefund: (body: { saleId: string; lineIds: string[]; reason: string; method: PaymentMethod; refundMil: number; sessionId: string; stockTreatment?: string }, key: string) =>
+    apiPostOnce<RefundRequest>('/pos/refund-requests', body, key),
+  approveRefund: (id: string) => apiPost<RefundRequest>(`/pos/refund-requests/${id}/approve`),
+  rejectRefund: (id: string, note: string) => apiPost<RefundRequest>(`/pos/refund-requests/${id}/reject`, { note }),
   manualDiscount: (saleId: string, discount: { kind: 'percent' | 'fixed'; value: number; reason: string } | null) =>
     apiPost<SaleDetail>(`/pos/sales/${saleId}/manual-discount`, { discount }),
   searchSales: (q: { number?: string; date?: string; table?: string; status?: string }) => {
@@ -140,7 +157,9 @@ export const posApi = {
   closeVisit: (visitId: string) => apiPost<VisitDetail>(`/pos/visits/${visitId}/close`),
   transferVisit: (visitId: string, toTableId: string) => apiPost<VisitDetail>(`/pos/visits/${visitId}/transfer`, { toTableId }),
   mergeVisit: (visitId: string, intoVisitId: string) => apiPost<VisitDetail>(`/pos/visits/${visitId}/merge`, { intoVisitId }),
-  forkVisit: (visitId: string, toTableId: string, lineIds: string[], covers?: number | null) => apiPost<VisitDetail>(`/pos/visits/${visitId}/fork`, { toTableId, lineIds, covers: covers ?? null }),
+  handoverTables: (from?: string) => apiGet<{ fromId: string; tables: { id: string; name: string; occupied: boolean; openedAt: string | null }[] }>(`/pos/floor/handover${from ? `?from=${from}` : ''}`),
+  handover: (body: { toWaiterId: string; tableIds: string[]; fromWaiterId?: string }) => apiPost<{ tables: string[]; sections: string[]; occupied: number; to: string }>('/pos/floor/handover', body),
+  forkVisit: (visitId: string, toTableId: string, items: { lineId: string; quantity: number }[], covers?: number | null) => apiPost<VisitDetail>(`/pos/visits/${visitId}/fork`, { toTableId, items, covers: covers ?? null }),
   favorites: () => apiGet<string[]>('/pos/favorites'),
   staffOrder: (visitId: string, lines: (CartLineInput & { hold?: boolean })[], key: string, urgent = false) =>
     apiPostOnce<VisitDetail>(`/pos/visits/${visitId}/orders`, { lines, urgent }, key),
@@ -254,6 +273,54 @@ export interface OrderLine {
   responsibleWaiter: string | null;
   status: 'active' | 'cancelled' | 'refused';
   fireStatus: 'now' | 'hold' | 'fired';
+  offered?: { by: string | null; byId: string | null; reason: string | null; at: string } | null;
+}
+
+export interface CreditAccount {
+  id: string;
+  name: string;
+  phone: string | null;
+  limitMil: number | null;
+  note: string | null;
+  archived: boolean;
+  balanceMil: number;
+  availableMil: number | null;
+  lastMovementAt: string | null;
+  owingSince: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CreditEntry {
+  id: string;
+  kind: 'charge' | 'settlement';
+  amountMil: number;
+  saleId: string | null;
+  ticketNumber: string | null;
+  method: 'cash' | 'card' | null;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface RefundRequest {
+  id: string;
+  saleId: string;
+  ticketNumber: string | null;
+  tableName: string | null;
+  lineIds: string[];
+  amountMil: number;
+  refundMil: number;
+  method: PaymentMethod;
+  sessionId: string;
+  stockTreatment: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requester: string;
+  createdAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
 }
 
 export interface Order {
@@ -280,6 +347,7 @@ export interface Payment {
   id: string;
   method: PaymentMethod;
   kind: 'payment' | 'refund';
+  note?: string | null;
   amountMil: number;
   tenderedMil: number | null;
   changeMil: number;
@@ -396,6 +464,7 @@ export interface LiveTable extends FloorTable {
   billTotalMil: number;
   billPaidMil: number;
   waiterCalled?: boolean;
+  longOpen?: boolean;
   billRequested?: boolean;
   pendingCancellations?: number;
   upcomingReservation?: { id: string; name: string; time: string; people: number } | null;
@@ -439,7 +508,7 @@ export interface PrepBoard {
 
 export interface ActionItem {
   id: string;
-  kind: 'qr_order' | 'call_waiter' | 'bill' | 'cancellation' | 'reservation' | 'feedback' | 'missing_covers' | 'offline_sale';
+  kind: 'qr_order' | 'call_waiter' | 'bill' | 'cancellation' | 'reservation' | 'feedback' | 'missing_covers' | 'offline_sale' | 'refund' | 'stale_session' | 'long_table';
   title: string;
   detail?: string;
   tableId?: string | null;

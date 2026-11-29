@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, CreditCard, Printer, Ticket, UserRound, Users } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { formatDt, parseDtInput } from '../data/money';
-import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../data/cashSession';
+import { PAYMENT_METHOD_LABELS, TENDER_METHODS, type PaymentMethod } from '../data/cashSession';
 import { newIdempotencyKey } from '../hooks/usePosEvents';
 import { posApi, type CustomerSummary, type SaleDetail, type SalePart } from './api';
 import { printDocument } from './ticket';
@@ -11,7 +11,7 @@ import { Badge, Btn, cx, ErrorNote, Field, inputCls, Modal, Money, useAction } f
 // Addition partagée (amélioration 08): set up the parts (by item, equal shares, free amounts), then
 // settle them one by one — each payer has their own receipt and, if identified, their own points.
 
-const METHOD_ICON: Record<PaymentMethod, React.ComponentType<{ size?: number }>> = { cash: Banknote, card: CreditCard, voucher: Ticket };
+const METHOD_ICON: Record<PaymentMethod, React.ComponentType<{ size?: number }>> = { cash: Banknote, card: CreditCard, voucher: Ticket, credit: Ticket };
 const PAYER_COLORS = ['bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-500', 'bg-emerald-500', 'bg-indigo-500', 'bg-orange-500', 'bg-teal-500'];
 
 export const SplitSetupModal: React.FC<{ sale: SaleDetail; onClose: () => void; onDone: (parts: SalePart[]) => void }> = ({ sale, onClose, onDone }) => {
@@ -195,7 +195,7 @@ export const SplitPayView: React.FC<{ sale: SaleDetail; parts: SalePart[]; sessi
         <>
           {!part.customerId && hasPermission('pos:collect') && <PayerSearch onPick={(c) => void run(async () => onParts(await posApi.setSplitCustomer(sale.id, part.id, c.id)))} />}
           <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((m) => {
+            {TENDER_METHODS.map((m) => {
               const Icon = METHOD_ICON[m];
               return (
                 <button key={m} onClick={() => setMethod(m)} className={cx('min-h-[56px] rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-semibold', method === m ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200')}>

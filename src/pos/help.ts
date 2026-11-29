@@ -68,6 +68,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     goal: 'Retrouver, réimprimer ou rembourser un ticket.',
     steps: ['Cherchez par numéro de ticket, date ou montant.', 'Ouvrez le ticket puis « Réimprimer (duplicata) ».', 'Une correction ou un remboursement demande les droits d’un responsable.'],
   },
+  pos_ardoise: {
+    goal: 'Suivre les ardoises : qui doit quoi, depuis quand, et encaisser ce que le client rapporte.',
+    steps: [
+      'À la caisse, choisissez « Ardoise » comme mode de paiement, puis le client (ou « Nouvelle ardoise » avec son nom et son téléphone).',
+      'Ici, la liste montre ce que chaque client doit ; en rouge, ceux qui doivent depuis plus de 30 jours.',
+      '« Encaisser » enregistre ce que le client rend, en espèces (dans la caisse ouverte) ou par carte.',
+      'La direction fixe le plafond de chaque client ; au-delà, la caisse refuse de mettre sur l’ardoise.',
+    ],
+  },
   pos_sessions: {
     goal: 'Voir les ouvertures et clôtures de caisse.',
     steps: ['Chaque ligne est une session : qui l’a ouverte, le total encaissé et l’écart de caisse.', 'Ouvrez une session pour le détail par mode de paiement.'],

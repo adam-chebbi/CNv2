@@ -85,7 +85,7 @@ export const CaisseShell: React.FC<{ session: CashSessionDetail | null; onSessio
           <p className="text-xs text-gray-500 truncate flex items-center gap-1"><UserRoundCog size={12} /> {user?.fullName} · changer</p>
         </button>
         <span className="flex-1" />
-        <button onClick={onSession} className={cx(strip, session && sessionLabel(session.openedAt).startsWith('Ouverte ') && !sessionLabel(session.openedAt).includes('à clôturer') ? 'text-emerald-800 border-emerald-200 bg-emerald-50' : 'text-amber-800 border-amber-200 bg-amber-50')} title="Session de caisse : mouvements, clôture">
+        <button onClick={onSession} className={cx(strip, session && sessionLabel(session.openedAt).startsWith('Ouverte ') && !sessionLabel(session.openedAt).includes('à clôturer') ? 'text-emerald-800 border-emerald-200 bg-emerald-50' : 'text-amber-800 border-amber-200 bg-amber-50')} aria-label="Session de caisse : mouvements, clôture" title="Session de caisse : mouvements, clôture">
           <Wallet size={16} />
           <span className="hidden sm:inline">{session ? sessionLabel(session.openedAt) : 'Caisse fermée'}</span>
         </button>

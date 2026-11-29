@@ -12,6 +12,7 @@ import {
   actorOf,
   activeLinesOfSale,
   createOrder,
+  completeFreeSale,
   createSale,
   getSaleRow,
   priceCart,
@@ -20,8 +21,10 @@ import {
   saleDetail,
   storedLineToPriced,
   validateOrder,
+  type LineRow,
   type SaleRow,
 } from '../lib/posService.js';
+import type { AppliedDiscount } from '../../src/data/pricing.js';
 import { getOpenSession } from './cashSessions.js';
 import { assertManualDiscountAllowed, cartLineSchema, manualDiscountSchema } from './posCatalog.js';
 import { formatDt } from '../../src/data/money.js';
@@ -29,6 +32,8 @@ import { PAYMENT_METHOD_LABELS } from '../../src/data/cashSession.js';
 import { applyTicketDiscounts, tunisClock } from '../../src/data/pricing.js';
 import { loadActiveDiscountRules } from '../lib/posCatalog.js';
 import { queueDrawer, queueReceipt } from '../lib/printing.js';
+import { chargeCreditAccount, getCreditAccount } from './credit.js';
+import { rule } from '../lib/rules.js';
 
 // Ventes et encaissements (cahier des charges §2): counter sales, bills, payments, tickets.
 
@@ -119,11 +124,96 @@ posSalesRouter.post('/sales/:id/manual-discount', requirePermission('pos:discoun
   res.json(saleDetail(req.params.id));
 }));
 
+// --- Offert par article --------------------------------------------------------------------------
+// One item of an open bill is offered (a coffee for a regular, a staff drink): the line keeps its
+// price on the ticket and gets a discount of the same amount, with who, when and why. Within a daily
+// ceiling per person (rule offer_daily_limit); the Direction (pos:settings) has none.
+
+const OFFER_ID = 'offered';
+
+const offeredTodayBy = (userId: string): number => {
+  const dayStart = new Date(`${tunisClock(new Date()).date}T00:00:00+01:00`).toISOString();
+  return (db.prepare("SELECT COALESCE(SUM(gross_mil), 0) AS v FROM pos_order_lines WHERE offered_by_id = ? AND offered_at >= ? AND status = 'active'").get(userId, dayStart) as { v: number }).v;
+};
+
+const lineOfOpenSale = (saleId: string, lineId: string): LineRow => {
+  const sale = getSaleRow(saleId);
+  if (sale.status !== 'open') throw new ApiError(409, 'Cette vente est déjà réglée.');
+  const line = activeLinesOfSale(saleId).find((l) => l.id === lineId);
+  if (!line) throw new ApiError(404, 'Article introuvable sur cette addition.');
+  return line;
+};
+
+posSalesRouter.post('/sales/:id/lines/:lineId/offer', requirePermission('pos:offer'), asyncHandler((req, res) => {
+  const { reason } = z.object({ reason: z.string().trim().min(2, 'Indiquez pourquoi cet article est offert.').max(120) }).parse(req.body);
+  const user = req.user!;
+  db.transaction(() => {
+    const sale = getSaleRow(req.params.id);
+    assertSaleReadable(user, sale);
+    const line = lineOfOpenSale(sale.id, req.params.lineId);
+    if (line.offered_at) throw new ApiError(409, 'Cet article est déjà offert.');
+    if (!hasPermission(user, 'pos:settings')) {
+      const ceiling = rule<number>('offer_daily_limit') * 1000;
+      const used = offeredTodayBy(user.id);
+      if (used + line.gross_mil > ceiling) {
+        throw new ApiError(409, `Plafond « offert » du jour atteint : ${formatDt(used)} déjà offert sur ${formatDt(ceiling)}. Demandez à la direction.`);
+      }
+    }
+    const discounts = (JSON.parse(line.item_discounts_json) as AppliedDiscount[]).filter((d) => d.discountId !== OFFER_ID);
+    const others = discounts.reduce((s, d) => s + d.amountMil, 0);
+    discounts.push({ source: 'manual', discountId: OFFER_ID, label: `Offert — ${reason}`, amountMil: line.gross_mil - others });
+    db.prepare('UPDATE pos_order_lines SET item_discounts_json = ?, item_discount_mil = ?, offered_by_id = ?, offered_by = ?, offered_at = ?, offer_reason = ? WHERE id = ?').run(
+      JSON.stringify(discounts), line.gross_mil, user.id, user.fullName, new Date().toISOString(), reason, line.id
+    );
+    const after = recomputeSale(sale.id);
+    if (after.total_mil < after.paid_mil) throw new ApiError(409, 'Le total deviendrait inférieur à ce qui est déjà réglé.');
+    recordActivity('Caisse', 'Article offert', `${line.quantity} × ${line.display_name} (${formatDt(line.gross_mil)}) — ${reason}${sale.table_name ? ` — ${sale.table_name}` : ''}`, user.fullName, {
+      userId: user.id, entityType: 'pos_sale', entityId: sale.id, after: { lineId: line.id, amountMil: line.gross_mil, reason },
+    });
+  })();
+  emitPosEvent({ type: 'orders.changed' });
+  emitPosEvent({ type: 'floor.changed' });
+  res.json(saleDetail(req.params.id));
+}));
+
+posSalesRouter.delete('/sales/:id/lines/:lineId/offer', requirePermission('pos:offer'), asyncHandler((req, res) => {
+  const user = req.user!;
+  db.transaction(() => {
+    const sale = getSaleRow(req.params.id);
+    const line = lineOfOpenSale(sale.id, req.params.lineId);
+    if (!line.offered_at) throw new ApiError(409, "Cet article n'est pas offert.");
+    if (line.offered_by_id !== user.id && !hasPermission(user, 'pos:settings')) throw new ApiError(403, 'Seule la personne qui a offert cet article (ou la direction) peut revenir dessus.');
+    const discounts = (JSON.parse(line.item_discounts_json) as AppliedDiscount[]).filter((d) => d.discountId !== OFFER_ID);
+    db.prepare('UPDATE pos_order_lines SET item_discounts_json = ?, item_discount_mil = ?, offered_by_id = NULL, offered_by = NULL, offered_at = NULL, offer_reason = NULL WHERE id = ?').run(
+      JSON.stringify(discounts), discounts.reduce((s, d) => s + d.amountMil, 0), line.id
+    );
+    recomputeSale(sale.id);
+    recordActivity('Caisse', 'Offert retiré', `${line.quantity} × ${line.display_name} — de nouveau dû`, user.fullName, { userId: user.id, entityType: 'pos_sale', entityId: sale.id });
+  })();
+  emitPosEvent({ type: 'orders.changed' });
+  emitPosEvent({ type: 'floor.changed' });
+  res.json(saleDetail(req.params.id));
+}));
+
+posSalesRouter.post('/sales/:id/close-free', requirePermission('pos:collect'), asyncHandler((req, res) => {
+  const user = req.user!;
+  const sale = db.transaction(() => {
+    const done = completeFreeSale(req.params.id, actorOf(user));
+    recordActivity('Caisse', 'Ticket offert', `Ticket ${done.ticket_number} clôturé à 0 (articles offerts)`, user.fullName, { userId: user.id, entityType: 'pos_sale', entityId: done.id });
+    return done;
+  })();
+  emitPosEvent({ type: 'cash.changed' });
+  emitPosEvent({ type: 'floor.changed' });
+  res.json(saleDetail(sale.id));
+}));
+
 const paymentSchema = z.object({
   sessionId: z.string().min(1),
-  method: z.enum(['cash', 'card', 'voucher']),
+  method: z.enum(['cash', 'card', 'voucher', 'credit']),
   amountMil: z.number().int().positive().max(100_000_000),
   note: z.string().trim().max(200).optional(),
+  // Ardoise: the customer account the amount is charged to.
+  creditAccountId: z.string().min(1).optional(),
 });
 
 posSalesRouter.post('/sales/:id/payments', requirePermission('pos:collect'), (req, res) => {
@@ -133,7 +223,17 @@ posSalesRouter.post('/sales/:id/payments', requirePermission('pos:collect'), (re
     // A split bill is settled part by part (amélioration 08).
     if (db.prepare('SELECT 1 FROM sale_splits WHERE sale_id = ? LIMIT 1').get(req.params.id)) throw new ApiError(409, 'Cette addition est partagée : encaissez part par part.');
     const session = getOpenSession(body.sessionId);
+    if (body.method === 'credit') {
+      if (!hasPermission(user, 'pos:credit')) throw new ApiError(403, "Vous n'avez pas la permission de mettre une vente sur l'ardoise.");
+      if (!body.creditAccountId) throw new ApiError(400, 'Choisissez le client de l’ardoise.');
+    }
     const { sale, payment } = recordPayment(req.params.id, session.id, body, actorOf(user));
+    if (body.method === 'credit') {
+      chargeCreditAccount(body.creditAccountId!, payment.amount_mil, sale.id, payment.id, session.id, user);
+      const account = getCreditAccount(body.creditAccountId!);
+      payment.note = `Ardoise — ${account.name}`;
+      db.prepare('UPDATE pos_payments SET note = ? WHERE id = ?').run(payment.note, payment.id);
+    }
     // Cash: the drawer opens if one is connected to this register's printer (amélioration 04).
     if (body.method === 'cash') queueDrawer(session.register_id, payment.id, user.fullName);
     recordActivity(

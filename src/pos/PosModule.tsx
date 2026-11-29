@@ -35,6 +35,7 @@ const P = {
   bar: { id: 'pos_bar', label: 'Bar', permission: 'prep:bar', component: page(() => import('./PrepBoardPage'), 'BarBoardPage') },
   tickets: { id: 'pos_tickets', label: 'Tickets', permission: 'pos:history', component: page(() => import('./TicketsPage'), 'TicketsPage') },
   sessions: { id: 'pos_sessions', label: 'Sessions de caisse', permission: 'cash:view', component: page(() => import('./SessionsHistoryPage'), 'SessionsHistoryPage') },
+  ardoise: { id: 'pos_ardoise', label: 'Ardoises', permission: ['credit:manage', 'pos:credit'], component: page(() => import('./CreditPage'), 'CreditPage') },
   timeclock: { id: 'pos_timeclock', label: 'Mon pointage', permission: 'timeclock:self', component: page(() => import('./TeamPages'), 'TimeclockPage') },
   team: { id: 'pos_team', label: 'Équipe', permission: 'timeclock:team', component: page(() => import('./TeamPages'), 'TeamPage') },
 
@@ -63,7 +64,7 @@ export const POS_HUBS: PosHub[] = [
   { id: 'pos_register', label: 'Caisse', pages: [P.register] },
   { id: 'pos_room', label: 'Salle & demandes', pages: [P.floor, P.actions, P.reservations, P.cancellations] },
   { id: 'pos_prep', label: 'Préparation', pages: [P.kitchen, P.bar] },
-  { id: 'pos_history', label: 'Tickets & sessions', pages: [P.tickets, P.sessions] },
+  { id: 'pos_history', label: 'Tickets & sessions', pages: [P.tickets, P.sessions, P.ardoise] },
   { id: 'pos_staff', label: 'Pointage & équipe', pages: [P.timeclock, P.team] },
 ];
 
