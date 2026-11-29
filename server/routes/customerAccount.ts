@@ -13,6 +13,7 @@ import { linesOfOrder, serializeLine, type OrderRow } from '../lib/posService.js
 import { balanceOf, ledgerOf, listRewards, readLoyaltySettings } from '../lib/loyalty.js';
 import { readPosSettings } from './posCatalog.js';
 import { isDiscountActiveAt, priceLine, PricingError, type AppliedDiscount, type CartLineInput } from '../../src/data/pricing.js';
+import { findCustomerByPhone, normalizeTnPhone } from './clientLoyalty.js';
 
 // Compte et espace personnel client (cahier des charges §11). Customer accounts are optional and
 // completely separate from staff accounts: own table, own cookie (cn_customer, scoped to
@@ -104,8 +105,20 @@ const profileFields = {
 customerAccountRouter.post('/account/register', rateLimit('customer-register', 10, 60 * 60_000), asyncHandler((req, res) => {
   const body = z.object({ ...profileFields, email: z.string().trim().toLowerCase().email().max(200), password }).parse(req.body);
   if (db.prepare('SELECT 1 FROM customers WHERE email = ?').get(body.email)) throw new ApiError(409, 'Un compte existe déjà avec cet email.');
-  const id = randomUUID();
   const now = new Date().toISOString();
+  // A guest who already earns points with this phone (fidélité sans compte) keeps them: the
+  // phone-only record becomes the account.
+  const phone = normalizeTnPhone(body.phone);
+  const byPhone = phone ? findCustomerByPhone(phone) : undefined;
+  if (byPhone && byPhone.kind === 'phone') {
+    db.prepare(
+      `UPDATE customers SET first_name = ?, last_name = ?, email = ?, password_hash = ?, preferences = ?, birthday = ?, marketing_consent = ?, kind = 'account', updated_at = ? WHERE id = ?`
+    ).run(body.firstName, body.lastName, body.email, hashPassword(body.password), body.preferences ?? null, body.birthday ?? null, body.marketingConsent ? 1 : 0, now, byPhone.id);
+    startSession(res, byPhone.id);
+    res.status(201).json(profile(db.prepare('SELECT * FROM customers WHERE id = ?').get(byPhone.id) as CustomerRow));
+    return;
+  }
+  const id = randomUUID();
   db.prepare(
     `INSERT INTO customers (id, first_name, last_name, email, phone, password_hash, preferences, birthday, marketing_consent, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`

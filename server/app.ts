@@ -54,6 +54,7 @@ import { agentRouter } from './routes/agent.js';
 import { displaysPublicRouter, displaysRouter } from './routes/displays.js';
 import { offlineRouter } from './routes/offline.js';
 import { creditRouter } from './routes/credit.js';
+import { clientLoyaltyRouter } from './routes/clientLoyalty.js';
 import { caisseExtrasRouter } from './routes/caisseExtras.js';
 import { purgeOldIdempotencyKeys } from './lib/idempotency.js';
 import { ensureCsrfCookie, csrfProtection } from './middleware/csrf.js';
@@ -117,6 +118,7 @@ export const createApp = (): express.Express => {
   app.use('/api/client', displaysPublicRouter);
   app.use('/api/client', customerAccountRouter);
   app.use('/api/client', reservationsPublicRouter);
+  app.use('/api/client', clientLoyaltyRouter);
   // Same catalog under the shorter, storefront-friendly URL (exact path only — no /api/products/:id).
   app.get('/api/products', openCors, listPublicProducts);
   app.use('/api', productCatalogRouter);

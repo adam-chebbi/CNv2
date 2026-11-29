@@ -3,6 +3,7 @@ import { CalendarDays, Gift, Heart, LogOut, Receipt, ShoppingBag, UserRound } fr
 import { formatDt } from '../data/money';
 import { Badge, Btn, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, Money, useAction, useLoader } from '../pos/ui';
 import { clientApi, lastTable, savePendingCart, type Me } from './clientApi';
+import { useT } from './i18n';
 
 // Compte et espace personnel client (cahier des charges §11, §12): optional account, history of
 // the customer's own orders only, favourites and reorder, loyalty, offers, reservations, profile.
@@ -11,6 +12,7 @@ const RES_LABELS: Record<string, string> = { pending: 'En attente de confirmatio
 const LEDGER: Record<string, string> = { earn: 'Points gagnés', redeem: 'Récompense utilisée', expire: 'Points expirés', adjust: 'Ajustement', reverse: 'Points repris', restore: 'Points restitués' };
 
 const AuthForms: React.FC<{ onSignedIn: (me: Me) => void }> = ({ onSignedIn }) => {
+  const { t } = useT();
   const resetToken = new URLSearchParams(window.location.search).get('reinitialiser');
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(resetToken ? 'reset' : 'login');
   const [f, setF] = useState({ firstName: '', lastName: '', email: '', password: '', phone: '', birthday: '', marketingConsent: false });
@@ -23,7 +25,7 @@ const AuthForms: React.FC<{ onSignedIn: (me: Me) => void }> = ({ onSignedIn }) =
         <div className="grid grid-cols-2 gap-2">
           {(['login', 'register'] as const).map((m) => (
             <button key={m} onClick={() => setMode(m)} className={cx('min-h-[44px] rounded-xl border text-sm font-semibold', mode === m ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200')}>
-              {m === 'login' ? 'Se connecter' : 'Créer un compte'}
+              {m === 'login' ? t('Se connecter') : t('Créer un compte')}
             </button>
           ))}
         </div>
@@ -31,24 +33,24 @@ const AuthForms: React.FC<{ onSignedIn: (me: Me) => void }> = ({ onSignedIn }) =
       <ErrorNote message={error} />
       {mode === 'register' && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Prénom"><input className={inputCls} value={f.firstName} onChange={(e) => set({ firstName: e.target.value })} autoComplete="given-name" /></Field>
-          <Field label="Nom"><input className={inputCls} value={f.lastName} onChange={(e) => set({ lastName: e.target.value })} autoComplete="family-name" /></Field>
+          <Field label={t('Prénom')}><input className={inputCls} value={f.firstName} onChange={(e) => set({ firstName: e.target.value })} autoComplete="given-name" /></Field>
+          <Field label={t('Nom')}><input className={inputCls} value={f.lastName} onChange={(e) => set({ lastName: e.target.value })} autoComplete="family-name" /></Field>
         </div>
       )}
-      {mode !== 'reset' && <Field label="Email"><input className={inputCls} type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} autoComplete="email" /></Field>}
+      {mode !== 'reset' && <Field label={t('Email')}><input className={inputCls} type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} autoComplete="email" /></Field>}
       {mode !== 'forgot' && (
-        <Field label={mode === 'reset' ? 'Nouveau mot de passe' : 'Mot de passe'} hint={mode !== 'login' ? '8 caractères minimum.' : undefined}>
+        <Field label={mode === 'reset' ? t('Nouveau mot de passe') : t('Mot de passe')} hint={mode !== 'login' ? t('8 caractères minimum.') : undefined}>
           <input className={inputCls} type="password" value={f.password} onChange={(e) => set({ password: e.target.value })} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         </Field>
       )}
       {mode === 'register' && (
         <>
-          <Field label="Téléphone (facultatif)"><input className={inputCls} inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
-          <Field label="Anniversaire (facultatif)" hint="Pour une éventuelle attention le mois de votre anniversaire."><input className={inputCls} type="date" value={f.birthday} onChange={(e) => set({ birthday: e.target.value })} /></Field>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.marketingConsent} onChange={(e) => set({ marketingConsent: e.target.checked })} /> J'accepte de recevoir des nouvelles de Café Noir</label>
+          <Field label={t('Téléphone (facultatif)')}><input className={inputCls} inputMode="tel" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
+          <Field label={t('Anniversaire (facultatif)')} hint={t('Pour une éventuelle attention le mois de votre anniversaire.')}><input className={inputCls} type="date" value={f.birthday} onChange={(e) => set({ birthday: e.target.value })} /></Field>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.marketingConsent} onChange={(e) => set({ marketingConsent: e.target.checked })} /> {t("J'accepte de recevoir des nouvelles de Café Noir")}</label>
         </>
       )}
-      {mode === 'forgot' && sent && <p className="text-sm text-emerald-700">Si un compte existe avec cet email, un lien de réinitialisation vient d'être envoyé (valable une heure).</p>}
+      {mode === 'forgot' && sent && <p className="text-sm text-emerald-700">{t("Si un compte existe avec cet email, un lien de réinitialisation vient d'être envoyé (valable une heure).")}</p>}
       <Btn
         variant="primary"
         size="lg"
@@ -69,10 +71,10 @@ const AuthForms: React.FC<{ onSignedIn: (me: Me) => void }> = ({ onSignedIn }) =
           })
         }
       >
-        {mode === 'login' ? 'Se connecter' : mode === 'register' ? 'Créer mon compte' : mode === 'forgot' ? 'Envoyer le lien' : 'Enregistrer le mot de passe'}
+        {mode === 'login' ? t('Se connecter') : mode === 'register' ? t('Créer mon compte') : mode === 'forgot' ? t('Envoyer le lien') : t('Enregistrer le mot de passe')}
       </Btn>
-      {mode === 'login' && <button className="text-sm text-emerald-700 underline" onClick={() => setMode('forgot')}>Mot de passe oublié ?</button>}
-      <p className="text-xs text-gray-500">Le compte est facultatif : vous pouvez commander depuis votre table sans compte.</p>
+      {mode === 'login' && <button className="text-sm text-emerald-700 underline" onClick={() => setMode('forgot')}>{t('Mot de passe oublié ?')}</button>}
+      <p className="text-xs text-gray-500">{t('Le compte est facultatif : vous pouvez commander depuis votre table sans compte.')}</p>
     </div>
   );
 };
@@ -80,6 +82,7 @@ const AuthForms: React.FC<{ onSignedIn: (me: Me) => void }> = ({ onSignedIn }) =
 type Section = 'loyalty' | 'orders' | 'favorites' | 'reservations' | 'profile';
 
 const Profile: React.FC<{ me: Me; onChange: (me: Me | null) => void }> = ({ me, onChange }) => {
+  const { t } = useT();
   const [p, setP] = useState({ firstName: me.firstName, lastName: me.lastName, phone: me.phone ?? '', preferences: me.preferences ?? '', birthday: me.birthday ?? '', marketingConsent: me.marketingConsent });
   const [pw, setPw] = useState({ current: '', next: '' });
   const [closePw, setClosePw] = useState('');
@@ -90,33 +93,34 @@ const Profile: React.FC<{ me: Me; onChange: (me: Me | null) => void }> = ({ me, 
       <ErrorNote message={error} />
       {saved && <p className="text-sm text-emerald-700">{saved}</p>}
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Prénom"><input className={inputCls} value={p.firstName} onChange={(e) => setP({ ...p, firstName: e.target.value })} /></Field>
-        <Field label="Nom"><input className={inputCls} value={p.lastName} onChange={(e) => setP({ ...p, lastName: e.target.value })} /></Field>
-        <Field label="Téléphone"><input className={inputCls} value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} /></Field>
-        <Field label="Anniversaire"><input type="date" className={inputCls} value={p.birthday} onChange={(e) => setP({ ...p, birthday: e.target.value })} /></Field>
+        <Field label={t('Prénom')}><input className={inputCls} value={p.firstName} onChange={(e) => setP({ ...p, firstName: e.target.value })} /></Field>
+        <Field label={t('Nom')}><input className={inputCls} value={p.lastName} onChange={(e) => setP({ ...p, lastName: e.target.value })} /></Field>
+        <Field label={t('Téléphone')}><input className={inputCls} value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} /></Field>
+        <Field label={t('Anniversaire')}><input type="date" className={inputCls} value={p.birthday} onChange={(e) => setP({ ...p, birthday: e.target.value })} /></Field>
       </div>
-      <Field label="Préférences" hint="Elles ne remplacent pas une confirmation auprès de l'équipe."><input className={inputCls} value={p.preferences} onChange={(e) => setP({ ...p, preferences: e.target.value })} placeholder="ex. lait d'avoine, sans sucre" /></Field>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.marketingConsent} onChange={(e) => setP({ ...p, marketingConsent: e.target.checked })} /> Recevoir des nouvelles de Café Noir</label>
-      <Btn variant="primary" busy={busy} onClick={() => run(async () => { const updated = await clientApi.updateMe({ ...p, phone: p.phone || null, preferences: p.preferences || null, birthday: p.birthday || null }); onChange({ ...me, ...updated }); setSaved('Profil enregistré.'); })}>Enregistrer</Btn>
+      <Field label={t('Préférences')} hint={t("Elles ne remplacent pas une confirmation auprès de l'équipe.")}><input className={inputCls} value={p.preferences} onChange={(e) => setP({ ...p, preferences: e.target.value })} placeholder="ex. lait d'avoine, sans sucre" /></Field>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={p.marketingConsent} onChange={(e) => setP({ ...p, marketingConsent: e.target.checked })} /> {t('Recevoir des nouvelles de Café Noir')}</label>
+      <Btn variant="primary" busy={busy} onClick={() => run(async () => { const updated = await clientApi.updateMe({ ...p, phone: p.phone || null, preferences: p.preferences || null, birthday: p.birthday || null }); onChange({ ...me, ...updated }); setSaved(t('Profil enregistré.')); })}>{t('Enregistrer')}</Btn>
 
       <div className="border-t border-gray-100 pt-3 space-y-2">
-        <p className="font-semibold text-sm">Changer de mot de passe</p>
-        <input className={inputCls} type="password" placeholder="Mot de passe actuel" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
-        <input className={inputCls} type="password" placeholder="Nouveau mot de passe (8 caractères min.)" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
-        <Btn busy={busy} disabled={!pw.current || pw.next.length < 8} onClick={() => run(async () => { await clientApi.changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); setSaved('Mot de passe modifié. Vos autres appareils ont été déconnectés.'); })}>Modifier</Btn>
+        <p className="font-semibold text-sm">{t('Changer de mot de passe')}</p>
+        <input className={inputCls} type="password" placeholder={t('Mot de passe actuel')} value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} />
+        <input className={inputCls} type="password" placeholder={t('Nouveau mot de passe (8 caractères min.)')} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} />
+        <Btn busy={busy} disabled={!pw.current || pw.next.length < 8} onClick={() => run(async () => { await clientApi.changePassword(pw.current, pw.next); setPw({ current: '', next: '' }); setSaved(t('Mot de passe modifié. Vos autres appareils ont été déconnectés.')); })}>{t('Modifier')}</Btn>
       </div>
 
       <div className="border-t border-gray-100 pt-3 space-y-2">
-        <p className="font-semibold text-sm text-red-700">Fermer mon compte</p>
-        <p className="text-xs text-gray-600">Vos informations personnelles sont effacées. Les ventes restent dans la comptabilité du café sans vous identifier. Vos points sont perdus.</p>
-        <input className={inputCls} type="password" placeholder="Mot de passe pour confirmer" value={closePw} onChange={(e) => setClosePw(e.target.value)} />
-        <Btn variant="danger" busy={busy} disabled={!closePw} onClick={() => run(async () => { if (window.confirm('Fermer définitivement votre compte ?')) { await clientApi.close(closePw); onChange(null); } })}>Fermer mon compte</Btn>
+        <p className="font-semibold text-sm text-red-700">{t('Fermer mon compte')}</p>
+        <p className="text-xs text-gray-600">{t('Vos informations personnelles sont effacées. Les ventes restent dans la comptabilité du café sans vous identifier. Vos points sont perdus.')}</p>
+        <input className={inputCls} type="password" placeholder={t('Mot de passe pour confirmer')} value={closePw} onChange={(e) => setClosePw(e.target.value)} />
+        <Btn variant="danger" busy={busy} disabled={!closePw} onClick={() => run(async () => { if (window.confirm(t('Fermer définitivement votre compte ?'))) { await clientApi.close(closePw); onChange(null); } })}>{t('Fermer mon compte')}</Btn>
       </div>
     </div>
   );
 };
 
 export const AccountPage: React.FC<{ me: Me | null; onChange: (me: Me | null) => void }> = ({ me, onChange }) => {
+  const { t } = useT();
   const [section, setSection] = useState<Section>('loyalty');
   if (!me) return <AuthForms onSignedIn={onChange} />;
   const tableToken = lastTable();
@@ -125,20 +129,20 @@ export const AccountPage: React.FC<{ me: Me | null; onChange: (me: Me | null) =>
     window.location.href = tableToken ? `/t/${tableToken}` : '/compte';
   };
   const SECTIONS: [Section, string, React.ComponentType<{ size?: number }>][] = [
-    ['loyalty', 'Fidélité', Gift],
-    ['orders', 'Commandes', ShoppingBag],
-    ['favorites', 'Favoris', Heart],
-    ['reservations', 'Réservations', CalendarDays],
-    ['profile', 'Profil', UserRound],
+    ['loyalty', t('Fidélité'), Gift],
+    ['orders', t('Commandes'), ShoppingBag],
+    ['favorites', t('Favoris'), Heart],
+    ['reservations', t('Réservations'), CalendarDays],
+    ['profile', t('Profil'), UserRound],
   ];
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-lg font-bold">Bonjour {me.firstName}</p>
-          <p className="text-sm text-gray-600">{me.loyalty?.available ?? 0} point(s) disponibles</p>
+          <p className="text-lg font-bold">{t('Bonjour {name}', { name: me.firstName })}</p>
+          <p className="text-sm text-gray-600">{t('{n} point(s) disponibles', { n: me.loyalty?.available ?? 0 })}</p>
         </div>
-        <Btn size="sm" variant="ghost" onClick={() => void clientApi.logout().then(() => onChange(null))}><LogOut size={14} /> Déconnexion</Btn>
+        <Btn size="sm" variant="ghost" onClick={() => void clientApi.logout().then(() => onChange(null))}><LogOut size={14} /> {t('Déconnexion')}</Btn>
       </div>
       <div className="flex gap-2 overflow-x-auto pb-1">
         {SECTIONS.map(([id, label, Icon]) => (
@@ -159,6 +163,7 @@ export const AccountPage: React.FC<{ me: Me | null; onChange: (me: Me | null) =>
 };
 
 const LoyaltySection: React.FC = () => {
+  const { t } = useT();
   const data = useLoader(() => clientApi.loyalty(), []);
   const offers = useLoader(() => clientApi.offers(), []);
   if (data.loading) return <Loading />;
@@ -167,29 +172,29 @@ const LoyaltySection: React.FC = () => {
   const next = d.rewards.filter((r) => r.pointsCost > d.available).sort((a, b) => a.pointsCost - b.pointsCost)[0];
   return (
     <div className="space-y-3">
-      <p className="text-3xl font-bold">{d.available} <span className="text-base font-normal text-gray-600">points</span></p>
-      <p className="text-xs text-gray-500">{d.pointsPerDt} point(s) par dinar payé, crédités une fois l'addition entièrement réglée.{d.validityDays ? ` Valables ${d.validityDays} jours.` : ''}</p>
+      <p className="text-3xl font-bold">{d.available} <span className="text-base font-normal text-gray-600">{t('points')}</span></p>
+      <p className="text-xs text-gray-500">{t("{n} point(s) par dinar payé, crédités une fois l'addition entièrement réglée.", { n: d.pointsPerDt })}{d.validityDays ? t(' Valables {n} jours.', { n: d.validityDays }) : ''}</p>
       {next && (
         <div>
-          <p className="text-sm">Prochaine récompense : <strong>{next.name}</strong> ({next.pointsCost} pts)</p>
+          <p className="text-sm">{t('Prochaine récompense : ')}<strong>{next.name}</strong> ({next.pointsCost} pts)</p>
           <div className="h-2 rounded-full bg-gray-100 overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${Math.min(100, (d.available / next.pointsCost) * 100)}%` }} /></div>
         </div>
       )}
-      <p className="font-semibold text-sm pt-2">Récompenses</p>
-      {d.rewards.length === 0 ? <Empty>Aucune récompense pour le moment.</Empty> : d.rewards.map((r) => (
+      <p className="font-semibold text-sm pt-2">{t('Récompenses')}</p>
+      {d.rewards.length === 0 ? <Empty>{t('Aucune récompense pour le moment.')}</Empty> : d.rewards.map((r) => (
         <p key={r.id} className="text-sm flex justify-between"><span>{r.name}</span><Badge tone={d.available >= r.pointsCost ? 'green' : 'gray'}>{r.pointsCost} pts</Badge></p>
       ))}
-      <p className="text-xs text-gray-500">À utiliser en caisse : présentez-vous à l'équipe au moment de régler.</p>
+      <p className="text-xs text-gray-500">{t("À utiliser en caisse : présentez-vous à l'équipe au moment de régler.")}</p>
       {(offers.data ?? []).length > 0 && (
         <>
-          <p className="font-semibold text-sm pt-2">Vos offres</p>
+          <p className="font-semibold text-sm pt-2">{t('Vos offres')}</p>
           {offers.data!.map((o) => <p key={o.id} className="text-sm">{o.name} — {o.kind === 'percent' ? `−${o.value / 100} %` : `−${formatDt(o.value)}`}{o.endsOn && ` jusqu'au ${o.endsOn}`}</p>)}
         </>
       )}
-      <p className="font-semibold text-sm pt-2">Historique</p>
-      {d.history.length === 0 ? <Empty>Pas encore de points.</Empty> : (
+      <p className="font-semibold text-sm pt-2">{t('Historique')}</p>
+      {d.history.length === 0 ? <Empty>{t('Pas encore de points.')}</Empty> : (
         <ul className="divide-y divide-gray-100 text-sm">
-          {d.history.map((h) => <li key={h.id} className="py-1 flex justify-between"><span>{LEDGER[h.type] ?? h.type}{h.ticketNumber && ` · ${h.ticketNumber}`}<span className="block text-xs text-gray-400">{dateTime(h.createdAt)}</span></span><span className={h.points >= 0 ? 'text-emerald-700' : 'text-red-600'}>{h.points > 0 ? '+' : ''}{h.points}</span></li>)}
+          {d.history.map((h) => <li key={h.id} className="py-1 flex justify-between"><span>{t(LEDGER[h.type] ?? h.type)}{h.ticketNumber && ` · ${h.ticketNumber}`}<span className="block text-xs text-gray-400">{dateTime(h.createdAt)}</span></span><span className={h.points >= 0 ? 'text-emerald-700' : 'text-red-600'}>{h.points > 0 ? '+' : ''}{h.points}</span></li>)}
         </ul>
       )}
     </div>
@@ -197,6 +202,7 @@ const LoyaltySection: React.FC = () => {
 };
 
 const OrdersSection: React.FC<{ onReorder: (lines: Parameters<typeof savePendingCart>[0]) => void; hasTable: boolean }> = ({ onReorder, hasTable }) => {
+  const { t } = useT();
   const orders = useLoader(() => clientApi.orders(), []);
   const receipts = useLoader(() => clientApi.receipts(), []);
   const [dropped, setDropped] = useState<{ name: string; reason: string }[]>([]);
@@ -205,17 +211,17 @@ const OrdersSection: React.FC<{ onReorder: (lines: Parameters<typeof savePending
   return (
     <div className="space-y-3">
       <ErrorNote message={error ?? orders.error} />
-      {dropped.length > 0 && <p className="text-xs p-2 rounded-lg bg-amber-50 text-amber-800">Retirés car indisponibles : {dropped.map((d) => d.name).join(', ')}</p>}
-      {!hasTable && <p className="text-xs text-gray-500">Pour recommander, scannez d'abord le QR code de votre table.</p>}
-      {(orders.data ?? []).length === 0 ? <Empty>Aucune commande rattachée à votre compte.</Empty> : orders.data!.map((o) => (
+      {dropped.length > 0 && <p className="text-xs p-2 rounded-lg bg-amber-50 text-amber-800">{t('Retirés car indisponibles : ')}{dropped.map((d) => d.name).join(', ')}</p>}
+      {!hasTable && <p className="text-xs text-gray-500">{t("Pour recommander, scannez d'abord le QR code de votre table.")}</p>}
+      {(orders.data ?? []).length === 0 ? <Empty>{t('Aucune commande rattachée à votre compte.')}</Empty> : orders.data!.map((o) => (
         <div key={o.id} className="border-b border-gray-100 pb-2">
           <p className="text-sm font-semibold">{dateTime(o.createdAt)}{o.tableName && ` · Table ${o.tableName}`} · <Money mil={o.totalMil} /></p>
           <p className="text-xs text-gray-600">{o.lines.map((l) => `${l.quantity} × ${l.displayName}`).join(', ')}</p>
-          <Btn size="sm" busy={busy} disabled={!hasTable} onClick={() => run(async () => { const r = await clientApi.reorder(o.id); setDropped(r.dropped); if (r.lines.length) onReorder(r.lines); })}>Recommander (prix actuels)</Btn>
+          <Btn size="sm" busy={busy} disabled={!hasTable} onClick={() => run(async () => { const r = await clientApi.reorder(o.id); setDropped(r.dropped); if (r.lines.length) onReorder(r.lines); })}>{t('Recommander (prix actuels)')}</Btn>
         </div>
       ))}
-      <p className="font-semibold text-sm flex items-center gap-1.5 pt-2"><Receipt size={14} /> Justificatifs</p>
-      {(receipts.data ?? []).length === 0 ? <Empty>Aucun ticket rattaché.</Empty> : receipts.data!.map((r) => (
+      <p className="font-semibold text-sm flex items-center gap-1.5 pt-2"><Receipt size={14} /> {t('Justificatifs')}</p>
+      {(receipts.data ?? []).length === 0 ? <Empty>{t('Aucun ticket rattaché.')}</Empty> : receipts.data!.map((r) => (
         <p key={r.id} className="text-sm flex justify-between"><span>{r.ticketNumber} · {dateTime(r.completedAt)}{r.advantages.length > 0 && <span className="text-emerald-700"> · {r.advantages.map((a) => a.label).join(', ')}</span>}</span><Money mil={r.totalMil} /></p>
       ))}
     </div>
@@ -223,17 +229,18 @@ const OrdersSection: React.FC<{ onReorder: (lines: Parameters<typeof savePending
 };
 
 const FavoritesSection: React.FC<{ onOrder: (lines: Parameters<typeof savePendingCart>[0]) => void; hasTable: boolean }> = ({ onOrder, hasTable }) => {
+  const { t } = useT();
   const favs = useLoader(() => clientApi.favorites(), []);
   const { busy, run } = useAction();
   if (favs.loading) return <Loading />;
   return (
     <div className="space-y-2">
-      <p className="text-xs text-gray-500">Ajoutez des favoris depuis le menu de votre table (icône cœur).</p>
-      {(favs.data ?? []).length === 0 ? <Empty>Aucun favori.</Empty> : favs.data!.map((f) => (
+      <p className="text-xs text-gray-500">{t('Ajoutez des favoris depuis le menu de votre table (icône cœur).')}</p>
+      {(favs.data ?? []).length === 0 ? <Empty>{t('Aucun favori.')}</Empty> : favs.data!.map((f) => (
         <div key={f.id} className="flex items-center gap-2 text-sm">
           <span className={cx('flex-1', !f.available && 'text-gray-400')}>{f.displayName}{f.unitPriceMil !== null && <> · <Money mil={f.unitPriceMil} /></>}{!f.available && ` — ${f.reason}`}</span>
-          {f.available && <Btn size="sm" disabled={!hasTable} onClick={() => onOrder([{ articleId: f.articleId, quantity: 1, variantId: f.variantId, extraIds: f.extraIds }])}>Commander</Btn>}
-          <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { await clientApi.removeFavorite(f.id); await favs.reload(); })}>Retirer</Btn>
+          {f.available && <Btn size="sm" disabled={!hasTable} onClick={() => onOrder([{ articleId: f.articleId, quantity: 1, variantId: f.variantId, extraIds: f.extraIds }])}>{t('Commander')}</Btn>}
+          <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { await clientApi.removeFavorite(f.id); await favs.reload(); })}>{t('Retirer')}</Btn>
         </div>
       ))}
     </div>
@@ -241,21 +248,22 @@ const FavoritesSection: React.FC<{ onOrder: (lines: Parameters<typeof savePendin
 };
 
 const ReservationsSection: React.FC = () => {
+  const { t } = useT();
   const list = useLoader(() => clientApi.reservations(), []);
   const { busy, error, run } = useAction();
   if (list.loading) return <Loading />;
   return (
     <div className="space-y-2">
       <ErrorNote message={error ?? list.error} />
-      <a href="/reserver" className="inline-block text-sm font-semibold text-emerald-700 underline">Nouvelle réservation</a>
-      {(list.data ?? []).length === 0 ? <Empty>Aucune réservation.</Empty> : list.data!.map((r) => (
+      <a href="/reserver" className="inline-block text-sm font-semibold text-emerald-700 underline">{t('Nouvelle réservation')}</a>
+      {(list.data ?? []).length === 0 ? <Empty>{t('Aucune réservation.')}</Empty> : list.data!.map((r) => (
         <div key={r.id} className="border-b border-gray-100 pb-2 text-sm space-y-1">
-          <p><strong>{r.date} à {r.time}</strong> · {r.people} pers. · <Badge tone={r.status === 'confirmed' ? 'green' : r.status === 'pending' ? 'amber' : 'gray'}>{RES_LABELS[r.status] ?? r.status}</Badge></p>
-          {r.changeRequest && <p className="text-xs text-gray-600">Modification demandée : « {r.changeRequest} »</p>}
+          <p><strong>{t('{date} à {time}', { date: r.date, time: r.time })}</strong> · {t('{n} pers.', { n: r.people })} · <Badge tone={r.status === 'confirmed' ? 'green' : r.status === 'pending' ? 'amber' : 'gray'}>{t(RES_LABELS[r.status] ?? r.status)}</Badge></p>
+          {r.changeRequest && <p className="text-xs text-gray-600">{t('Modification demandée : « {msg} »', { msg: r.changeRequest })}</p>}
           {['pending', 'confirmed'].includes(r.status) && (
             <div className="flex gap-2">
-              <Btn size="sm" busy={busy} onClick={() => run(async () => { const msg = window.prompt('Quelle modification souhaitez-vous ? (date, heure, nombre de personnes…)'); if (msg) { await clientApi.reservationRequest(r.id, 'change', msg); await list.reload(); } })}>Demander une modification</Btn>
-              <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { if (window.confirm('Annuler cette réservation ?')) { await clientApi.reservationRequest(r.id, 'cancel'); await list.reload(); } })}>Annuler</Btn>
+              <Btn size="sm" busy={busy} onClick={() => run(async () => { const msg = window.prompt(t('Quelle modification souhaitez-vous ? (date, heure, nombre de personnes…)')); if (msg) { await clientApi.reservationRequest(r.id, 'change', msg); await list.reload(); } })}>{t('Demander une modification')}</Btn>
+              <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { if (window.confirm(t('Annuler cette réservation ?'))) { await clientApi.reservationRequest(r.id, 'cancel'); await list.reload(); } })}>{t('Annuler')}</Btn>
             </div>
           )}
         </div>

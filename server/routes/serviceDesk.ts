@@ -18,7 +18,7 @@ import {
   validateOrder,
   type OrderRow,
 } from '../lib/posService.js';
-import { serializeServiceRequest, type ServiceRequestRow } from '../lib/serviceRequests.js';
+import { reasonLabel, serializeServiceRequest, type ServiceRequestRow } from '../lib/serviceRequests.js';
 import { cartLineSchema } from './posCatalog.js';
 import { formatDt } from '../../src/data/money.js';
 import type { AuthedUser } from '../middleware/auth.js';
@@ -361,7 +361,7 @@ registerActionProvider(() => {
     id: `request:${r.id}`,
     kind: r.type,
     title: r.type === 'call_waiter' ? 'Appel serveur' : 'Addition demandée',
-    detail: r.press_count > 1 ? `${r.press_count} appuis` : undefined,
+    detail: [reasonLabel(r.reason), r.press_count > 1 ? `${r.press_count} appuis` : null].filter(Boolean).join(' · ') || undefined,
     tableId: r.table_id,
     tableName: r.table_name,
     status: r.status,
@@ -374,12 +374,12 @@ registerActionProvider(() => {
 registerActionProvider(() => {
   const rows = db
     .prepare("SELECT c.*, t.name AS table_name FROM table_calls c JOIN dining_tables t ON t.id = c.table_id WHERE c.status != 'done' ORDER BY c.created_at")
-    .all() as { id: string; table_id: string; table_name: string; status: string; press_count: number; created_at: string }[];
+    .all() as { id: string; table_id: string; table_name: string; status: string; press_count: number; reason: string | null; created_at: string }[];
   return rows.map((r) => ({
     id: `request:tc_${r.id}`,
     kind: 'call_waiter' as const,
     title: 'Appel serveur (table pas encore ouverte)',
-    detail: r.press_count > 1 ? `${r.press_count} appuis` : 'Le client attend le code de la table',
+    detail: [reasonLabel(r.reason), r.press_count > 1 ? `${r.press_count} appuis` : 'Le client attend le code de la table'].filter(Boolean).join(' · '),
     tableId: r.table_id,
     tableName: r.table_name,
     status: r.status,
@@ -472,22 +472,22 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
     );
     const calls = db
       .prepare(
-        `SELECT sr.id, sr.type, sr.created_at, sr.press_count, sr.table_id, v.primary_waiter_id, t.name AS table_name
+        `SELECT sr.id, sr.type, sr.created_at, sr.press_count, sr.reason, sr.table_id, v.primary_waiter_id, t.name AS table_name
          FROM service_requests sr JOIN visits v ON v.id = sr.visit_id JOIN dining_tables t ON t.id = sr.table_id
          WHERE sr.status = 'open'`
       )
-      .all() as { id: string; type: 'call_waiter' | 'bill'; created_at: string; press_count: number; table_id: string; primary_waiter_id: string | null; table_name: string }[];
+      .all() as { id: string; type: 'call_waiter' | 'bill'; created_at: string; press_count: number; reason: string | null; table_id: string; primary_waiter_id: string | null; table_name: string }[];
     const tableCalls = db
-      .prepare("SELECT c.id, c.created_at, c.press_count, c.table_id, t.name AS table_name FROM table_calls c JOIN dining_tables t ON t.id = c.table_id WHERE c.status = 'open'")
-      .all() as { id: string; created_at: string; press_count: number; table_id: string; table_name: string }[];
+      .prepare("SELECT c.id, c.created_at, c.press_count, c.reason, c.table_id, t.name AS table_name FROM table_calls c JOIN dining_tables t ON t.id = c.table_id WHERE c.status = 'open'")
+      .all() as { id: string; created_at: string; press_count: number; reason: string | null; table_id: string; table_name: string }[];
     tableCalls.filter((c) => isMine(c.table_id, null)).forEach((c) =>
       // The press count is part of the id, so pressing the button again rings again.
-      items.push({ id: `tc:${c.id}:${c.press_count}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.press_count > 1 ? ` (${c.press_count} fois)` : '') })
+      items.push({ id: `tc:${c.id}:${c.press_count}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.reason ? ` : ${reasonLabel(c.reason)}` : '') + (c.press_count > 1 ? ` (${c.press_count} fois)` : '') })
     );
     calls.filter((c) => isMine(c.table_id, c.primary_waiter_id)).forEach((c) =>
       items.push({
         id: `sr:${c.id}:${c.press_count}`, kind: c.type, tableName: c.table_name, at: c.created_at,
-        text: (c.type === 'bill' ? 'Addition demandée' : 'Appel serveur') + (c.press_count > 1 ? ` (${c.press_count} fois)` : ''),
+        text: (c.type === 'bill' ? 'Addition demandée' : 'Appel serveur') + (c.reason ? ` : ${reasonLabel(c.reason)}` : '') + (c.press_count > 1 ? ` (${c.press_count} fois)` : ''),
       })
     );
   }

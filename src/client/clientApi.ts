@@ -33,7 +33,21 @@ export interface VisitView {
     totalMil: number;
     paidMil: number;
   };
-  activeRequests: { type: 'call_waiter' | 'bill'; status: string }[];
+  activeRequests: { type: 'call_waiter' | 'bill'; status: string; reason?: string | null }[];
+}
+
+export type CallReason = 'water' | 'sugar' | 'napkins' | 'order' | 'bill_cash' | 'bill_card' | 'other';
+
+// Loyalty card of this phone (account or phone number); points === null when nobody is known yet.
+export interface LoyaltyCard {
+  enabled: boolean;
+  points: number | null;
+  firstName?: string;
+  phone?: string | null;
+  hasAccount?: boolean;
+  pointsPerDt?: number;
+  rewardsReady?: { id: string; name: string; pointsCost: number }[];
+  nextReward?: { name: string; pointsCost: number; missing: number } | null;
 }
 
 export interface Me {
@@ -56,8 +70,11 @@ export const clientApi = {
   visit: (token: string) => apiGet<VisitView>(`/client/tables/${token}/visit`),
   order: (token: string, lines: CartLineInput[], key: string) => apiPostOnce<ClientOrder>(`/client/tables/${token}/orders`, { lines }, key),
   confirm: (token: string, orderId: string, accept: boolean) => apiPost<ClientOrder>(`/client/tables/${token}/orders/${orderId}/confirm`, { accept }),
-  request: (token: string, type: 'call_waiter' | 'bill') => apiPost(`/client/tables/${token}/requests`, { type }),
-  callWithoutCode: (token: string) => apiPost(`/client/tables/${token}/call`, {}),
+  request: (token: string, type: 'call_waiter' | 'bill', reason?: CallReason) => apiPost(`/client/tables/${token}/requests`, { type, reason }),
+  callWithoutCode: (token: string, reason?: CallReason) => apiPost(`/client/tables/${token}/call`, { reason }),
+  loyaltyCard: () => apiGet<LoyaltyCard>('/client/loyalty/card'),
+  joinLoyalty: (phone: string, firstName: string | undefined, qrToken: string) => apiPost<LoyaltyCard>('/client/loyalty/card', { phone, firstName, qrToken }),
+  forgetLoyalty: () => apiDelete('/client/loyalty/card'),
   feedback: (rating: number, comment: string, qrToken?: string) => apiPost<{ id: string; googleReviewUrl: string | null }>('/client/feedback', { rating, comment: comment || undefined, qrToken }),
   reserve: (r: { name: string; phone: string; email?: string; date: string; time: string; people: number; comment?: string; website?: string }) =>
     apiPost<{ id: string; status: string; message: string }>('/client/reservations', r),

@@ -6,7 +6,7 @@ import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { emitPosEvent } from '../lib/events.js';
 import { runIdempotent } from '../lib/idempotency.js';
 import { rateLimit } from '../lib/rateLimit.js';
-import { currentCustomerId, sha256 } from '../lib/clientIdentity.js';
+import { currentCustomerId, guestCustomerId, sha256 } from '../lib/clientIdentity.js';
 import { loadActiveDiscountRules, loadPricingCatalog } from '../lib/posCatalog.js';
 import {
   activeLinesOfSale,
@@ -19,7 +19,7 @@ import {
 } from '../lib/posService.js';
 import { cartLineSchema, readPosSettings } from './posCatalog.js';
 import { rule } from '../lib/rules.js';
-import { createServiceRequest } from '../lib/serviceRequests.js';
+import { CALL_REASONS, createServiceRequest, type CallReason } from '../lib/serviceRequests.js';
 import { fromJson } from '../db/json.js';
 import type { AppliedDiscount } from '../../src/data/pricing.js';
 
@@ -164,7 +164,7 @@ clientRouter.post('/tables/:qrToken/join', rateLimit('visit-join', 20, 10 * 60_0
     randomUUID(),
     visit.id,
     sha256(token),
-    currentCustomerId(req),
+    guestCustomerId(req),
     new Date().toISOString()
   );
   res.cookie(VISIT_COOKIE, token, { httpOnly: true, secure: isProd, sameSite: 'lax', path: '/api/client', maxAge: 12 * 3600_000 });
@@ -208,7 +208,7 @@ clientRouter.get('/tables/:qrToken/visit', asyncHandler((req, res) => {
   const pending = db
     .prepare("SELECT * FROM pos_orders WHERE visit_id = ? AND status IN ('pending_validation', 'awaiting_customer') ORDER BY order_number")
     .all(device.visitId) as OrderRow[];
-  const requests = db.prepare("SELECT type, status FROM service_requests WHERE visit_id = ? AND status != 'done'").all(device.visitId) as { type: string; status: string }[];
+  const requests = db.prepare("SELECT type, status, reason FROM service_requests WHERE visit_id = ? AND status != 'done'").all(device.visitId) as { type: string; status: string; reason: string | null }[];
   res.json({
     tableName: table.name,
     myOrders: mine.map(orderView),
@@ -242,7 +242,7 @@ clientRouter.post('/tables/:qrToken/orders', rateLimit('qr-order', 30, 10 * 60_0
       visitId: device.visitId,
       saleId: null,
       status: 'pending_validation',
-      customerId: currentCustomerId(req),
+      customerId: guestCustomerId(req) ?? ((db.prepare('SELECT customer_id FROM visit_devices WHERE id = ?').get(device.deviceId) as { customer_id: string | null } | undefined)?.customer_id ?? null),
       deviceId: device.deviceId,
       note: body.note,
       cart,
@@ -273,12 +273,14 @@ clientRouter.post('/tables/:qrToken/orders/:orderId/confirm', asyncHandler((req,
 }));
 
 clientRouter.post('/tables/:qrToken/requests', rateLimit('service-request', 30, 10 * 60_000), asyncHandler((req, res) => {
-  const { type } = z.object({ type: z.enum(['call_waiter', 'bill']) }).parse(req.body);
+  const { type, reason } = z
+    .object({ type: z.enum(['call_waiter', 'bill']), reason: z.enum(Object.keys(CALL_REASONS) as [CallReason, ...CallReason[]]).optional() })
+    .parse(req.body);
   // Calling a waiter is never switched off: a person stays one tap away.
   if (type === 'bill' && !rule<boolean>('qr_bill')) throw new ApiError(403, 'Pour régler, demandez à un serveur.');
   const table = tableByToken(req.params.qrToken);
   const device = requireJoined(req, table);
-  const request = db.transaction(() => createServiceRequest(device.visitId, table.id, type))();
+  const request = db.transaction(() => createServiceRequest(device.visitId, table.id, type, reason))();
   emitPosEvent({ type: 'actions.changed' });
   emitPosEvent({ type: 'floor.changed' });
   res.status(201).json(request);
@@ -286,15 +288,17 @@ clientRouter.post('/tables/:qrToken/requests', rateLimit('service-request', 30, 
 
 // Calling a waiter before having the table code: a guest who just sat down is never stuck.
 clientRouter.post('/tables/:qrToken/call', rateLimit('table-call', 6, 10 * 60_000), asyncHandler((req, res) => {
+  const { reason } = z.object({ reason: z.enum(Object.keys(CALL_REASONS) as [CallReason, ...CallReason[]]).optional() }).parse(req.body ?? {});
   const table = tableByToken(req.params.qrToken);
   const joined = joinedDevice(req, table);
   const openVisit = db.prepare("SELECT id FROM visits WHERE table_id = ? AND status = 'open'").get(table.id) as { id: string } | undefined;
   if (joined || openVisit) {
-    db.transaction(() => createServiceRequest(joined?.visitId ?? openVisit!.id, table.id, 'call_waiter'))();
+    db.transaction(() => createServiceRequest(joined?.visitId ?? openVisit!.id, table.id, 'call_waiter', reason))();
   } else {
-    const active = db.prepare("SELECT id FROM table_calls WHERE table_id = ? AND status != 'done'").get(table.id) as { id: string } | undefined;
-    if (active) db.prepare('UPDATE table_calls SET press_count = press_count + 1 WHERE id = ?').run(active.id);
-    else db.prepare("INSERT INTO table_calls (id, table_id, status, created_at) VALUES (?, ?, 'open', ?)").run(randomUUID(), table.id, new Date().toISOString());
+    const active = db.prepare("SELECT id, reason FROM table_calls WHERE table_id = ? AND status != 'done'").get(table.id) as { id: string; reason: string | null } | undefined;
+    const merged = (current: string | null) => (reason ? [...new Set([...(current ?? '').split(',').filter(Boolean), reason])].join(',') : current);
+    if (active) db.prepare('UPDATE table_calls SET press_count = press_count + 1, reason = ? WHERE id = ?').run(merged(active.reason), active.id);
+    else db.prepare("INSERT INTO table_calls (id, table_id, status, reason, created_at) VALUES (?, ?, 'open', ?, ?)").run(randomUUID(), table.id, reason ?? null, new Date().toISOString());
   }
   emitPosEvent({ type: 'actions.changed' });
   emitPosEvent({ type: 'floor.changed' });

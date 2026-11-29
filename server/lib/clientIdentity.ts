@@ -14,4 +14,12 @@ export const setCustomerResolver = (fn: CustomerResolver): void => {
 
 export const currentCustomerId = (req: Request): string | null => resolver(req);
 
+// A guest without an account who gave a phone number for loyalty (cookie of the loyalty module).
+let loyaltyResolver: CustomerResolver = () => null;
+export const setLoyaltyResolver = (fn: CustomerResolver): void => {
+  loyaltyResolver = fn;
+};
+// Who earns the points of what this phone orders: the signed-in account, else the remembered phone.
+export const guestCustomerId = (req: Request): string | null => resolver(req) ?? loyaltyResolver(req);
+
 export const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');

@@ -294,7 +294,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           <div key={r.id} className={cx('rounded-xl border p-3 flex flex-wrap items-center gap-2', r.kind === 'call_waiter' ? 'bg-red-50 border-red-200' : 'bg-yellow-50 border-yellow-200')}>
             {r.kind === 'call_waiter' ? <Bell size={18} className="text-red-600" /> : <Receipt size={18} className="text-yellow-700" />}
             <p className="flex-1 text-sm font-semibold">
-              {r.kind === 'call_waiter' ? 'Appel serveur' : 'Addition demandée'} · il y a {elapsed(r.createdAt, now)}
+              {r.kind === 'call_waiter' ? 'Appel serveur' : 'Addition demandée'}{r.detail ? ` — ${r.detail}` : ''} · il y a {elapsed(r.createdAt, now)}
             </p>
             {r.status === 'open' && <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.takeRequest(r.refId); await actions.reload(); })}><Hand size={14} /> J’y vais</Btn>}
             <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await posApi.doneRequest(r.refId); await actions.reload(); })}>Fait</Btn>

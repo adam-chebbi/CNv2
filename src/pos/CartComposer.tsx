@@ -4,6 +4,7 @@ import type { CartLineInput, PricedArticle, PricingCatalog } from '../data/prici
 import { priceLine } from '../data/pricing';
 import type { PosCatalog } from './api';
 import { Btn, cx, inputCls, Modal, Money } from './ui';
+import { useT } from '../client/i18n';
 
 // Product grid + option picker + cart lines. Prices shown here are a preview computed with the
 // shared engine; the server re-prices everything it records.
@@ -31,6 +32,7 @@ export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCa
   allowInstruction,
   initialQuantity = 1,
 }) => {
+  const { t } = useT();
   const [variantId, setVariantId] = useState<string | undefined>(article.variants[0]?.id);
   const [extraIds, setExtraIds] = useState<string[]>([]);
   const [instruction, setInstruction] = useState('');
@@ -51,9 +53,9 @@ export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCa
       onClose={onCancel}
       footer={
         <>
-          <Btn onClick={onCancel}>Annuler</Btn>
+          <Btn onClick={onCancel}>{t('Annuler')}</Btn>
           <Btn variant="primary" disabled={!preview} onClick={() => onAdd({ articleId: article.id, quantity, variantId, extraIds, instruction: instruction.trim() || undefined })}>
-            Ajouter {preview && <Money mil={preview.grossMil} />}
+            {t('Ajouter')} {preview && <Money mil={preview.grossMil} />}
           </Btn>
         </>
       }
@@ -77,7 +79,7 @@ export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCa
       )}
       {article.extraIds.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-semibold text-gray-600">Suppléments</p>
+          <p className="text-xs font-semibold text-gray-600">{t('Suppléments')}</p>
           <div className="grid grid-cols-2 gap-2">
             {article.extraIds.map((id) => {
               const extra = catalog.extras.get(id);
@@ -90,7 +92,7 @@ export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCa
                   disabled={disabled}
                   onClick={() => setExtraIds(on ? extraIds.filter((e) => e !== id) : [...extraIds, id])}
                   className={cx('min-h-[48px] rounded-xl border px-3 text-sm text-left', on ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200', disabled && 'opacity-40')}
-                  title={disabled ? 'Incompatible avec un supplément choisi' : undefined}
+                  title={disabled ? t('Incompatible avec un supplément choisi') : undefined}
                 >
                   {extra.name} <span className="text-xs text-gray-500">+<Money mil={extra.priceMil} /></span>
                 </button>
@@ -101,16 +103,16 @@ export const OptionPicker: React.FC<{ article: PricedArticle; catalog: PricingCa
       )}
       {allowInstruction && (
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-gray-600">Instruction (facultatif)</span>
-          <input className={inputCls} maxLength={200} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="ex. sans sucre" />
+          <span className="text-xs font-semibold text-gray-600">{t('Instruction (facultatif)')}</span>
+          <input className={inputCls} maxLength={200} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={t('ex. sans sucre')} dir="auto" />
         </label>
       )}
       <div className="flex items-center justify-center gap-4 pt-1">
-        <Btn aria-label="Moins" onClick={() => setQuantity(Math.max(1, quantity - 1))}>
+        <Btn aria-label={t('Moins')} onClick={() => setQuantity(Math.max(1, quantity - 1))}>
           <Minus size={16} />
         </Btn>
         <span className="text-xl font-bold w-8 text-center">{quantity}</span>
-        <Btn aria-label="Plus" onClick={() => setQuantity(Math.min(99, quantity + 1))}>
+        <Btn aria-label={t('Plus')} onClick={() => setQuantity(Math.min(99, quantity + 1))}>
           <Plus size={16} />
         </Btn>
       </div>
@@ -311,12 +313,13 @@ export const ProductGrid: React.FC<{
 };
 
 export const CartLines: React.FC<{ catalog: PosCatalog; lines: CartLineInput[]; onChange: (lines: CartLineInput[]) => void }> = ({ catalog, lines, onChange }) => {
+  const { t } = useT();
   const pricing = useMemo(() => toPricingCatalog(catalog), [catalog]);
   if (lines.length === 0)
     return (
       <div className="py-8 text-center text-gray-400">
         <ShoppingCart size={28} className="mx-auto mb-2" />
-        <p className="text-sm">Touchez un produit pour l’ajouter au ticket.</p>
+        <p className="text-sm">{t('Touchez un produit pour l’ajouter au ticket.')}</p>
       </div>
     );
   return (
@@ -341,16 +344,16 @@ export const CartLines: React.FC<{ catalog: PosCatalog; lines: CartLineInput[]; 
               {problem && <p className="text-xs text-red-600">{problem}</p>}
             </div>
             <div className="flex items-center gap-1 shrink-0 ml-auto @sm:ml-0">
-              <button aria-label="Moins" onClick={() => setQty(l.quantity - 1)} className="w-11 h-11 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50">
+              <button aria-label={t('Moins')} onClick={() => setQty(l.quantity - 1)} className="w-11 h-11 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50">
                 <Minus size={14} />
               </button>
               <span className="w-6 text-center text-sm font-semibold">{l.quantity}</span>
-              <button aria-label="Plus" onClick={() => setQty(l.quantity + 1)} className="w-11 h-11 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50">
+              <button aria-label={t('Plus')} onClick={() => setQty(l.quantity + 1)} className="w-11 h-11 rounded-lg border border-gray-200 flex items-center justify-center hover:bg-gray-50">
                 <Plus size={14} />
               </button>
             </div>
             <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">{amount !== null ? <Money mil={amount} /> : '—'}</span>
-            <button aria-label="Retirer" onClick={() => setQty(0)} className="w-11 h-11 shrink-0 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50">
+            <button aria-label={t('Retirer')} onClick={() => setQty(0)} className="w-11 h-11 shrink-0 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50">
               <Trash2 size={15} />
             </button>
           </li>
