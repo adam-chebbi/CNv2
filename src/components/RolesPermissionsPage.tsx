@@ -11,6 +11,7 @@ import { ApiError } from '../api/client';
 import type { Role, RbacUser, PermissionModuleGroup } from '../data/rbacModel';
 import { groupPermissionsByModule, PERMISSIONS, RIGHT_PRESETS, validateDraftRole } from '../data/rbacModel';
 import { useAuth } from '../auth/AuthContext';
+import { LinkEmployeeCell } from './LinkEmployeeCell';
 
 interface RolesPermissionsPageProps {
   onNavigateToDashboard: () => void;
@@ -469,7 +470,7 @@ const UsersTab: React.FC<{ roles: Role[]; users: RbacUser[]; onChanged: () => Pr
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300">{u.employeeName ?? <span className="text-gray-400">—</span>}</td>
+                  <td className="px-4 py-2.5 text-gray-600 dark:text-gray-300"><LinkEmployeeCell user={u} disabled={!modifiable} onLinked={() => void onChanged()} /></td>
                   <td className="px-4 py-2.5 text-gray-500 dark:text-gray-400">
                     <div>{u.cin}</div>
                     {(u.email || u.phone) && (
@@ -550,6 +551,14 @@ const UserRightsPanel: React.FC<{ user: RbacUser; rolePermissions: string[]; onC
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const groups = useMemo(() => groupPermissionsByModule(), []);
+  // "What can this person do": every right they hold, in plain words, role and exceptions together.
+  const summary = useMemo(
+    () =>
+      groups
+        .map((g) => ({ module: g.moduleLabel, items: g.permissions.filter((p) => fromRole.has(p.key) || selected.has(p.key)).map((p) => ({ label: p.label, extra: !fromRole.has(p.key) })) }))
+        .filter((g) => g.items.length > 0),
+    [groups, fromRole, selected]
+  );
   const toggle = (key: string) =>
     setSelected((prev) => {
       const next = new Set(prev);
@@ -579,8 +588,30 @@ const UserRightsPanel: React.FC<{ user: RbacUser; rolePermissions: string[]; onC
           <button onClick={onClose} aria-label="Fermer" className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800"><X size={16} /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          <section aria-label="Profils prêts à l’emploi" className="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-900 p-3 space-y-2">
-            <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">En un clic</p>
+          <section aria-label={`Ce que ${user.fullName} peut faire`} className="rounded-xl border border-gray-200 dark:border-gray-700 p-3 space-y-1.5">
+            <p className="text-xs font-bold text-gray-900 dark:text-gray-100">Ce que {user.fullName.split(' ')[0]} peut faire</p>
+            {user.isSuperAdmin ? (
+              <p className="text-xs text-gray-600">Tout : compte Super Admin.</p>
+            ) : summary.length === 0 ? (
+              <p className="text-xs text-gray-500">Aucun droit pour l’instant.</p>
+            ) : (
+              summary.map((g) => (
+                <p key={g.module} className="text-xs text-gray-700 dark:text-gray-300">
+                  <span className="font-semibold">{g.module} : </span>
+                  {g.items.map((i, n) => (
+                    <span key={i.label}>
+                      {n > 0 && ', '}
+                      {i.label}
+                      {i.extra && <span className="text-emerald-700 font-semibold"> (exception)</span>}
+                    </span>
+                  ))}
+                </p>
+              ))
+            )}
+          </section>
+          <section aria-label="Exceptions en un clic" className="rounded-xl border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 dark:border-emerald-900 p-3 space-y-2">
+            <p className="text-xs font-semibold text-emerald-900 dark:text-emerald-200">Exceptions en un clic</p>
+            <p className="text-[11px] text-gray-600 dark:text-gray-400">Pour un profil complet, donnez plutôt le rôle du même nom (« Gérant complet », « Caissier confirmé », « Chef de rang ») dans la liste des utilisateurs. Les droits ci-dessous restent pour les vraies exceptions.</p>
             <div className="flex flex-wrap gap-2">
               {RIGHT_PRESETS.map((preset) => {
                 const missing = preset.permissions.filter((k) => !fromRole.has(k) && !selected.has(k) && PERMISSIONS.some((p) => p.key === k));

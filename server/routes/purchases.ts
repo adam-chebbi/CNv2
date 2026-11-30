@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
+import { emitPosEvent } from '../lib/events.js';
 import { fromJson, toJson } from '../db/json.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
@@ -344,7 +345,7 @@ purchasesRouter.post('/invoices/:id/payment', requirePermission('purchases:pay')
   // row per payment (a partial payment made in two calls creates two rows), tagged so it's
   // traceable back to this exact payment via source_id = invoice id + a running total wouldn't be
   // representable in a single tag — the amount itself is the payment increment, not the balance.
-  recordAutoExpense({
+  const expenseId = recordAutoExpense({
     title: `Facture fournisseur ${existing.invoice_number}${supplier ? ` — ${supplier.name}` : ''}`,
     amount: body.amount,
     date: todayIso(),
@@ -355,7 +356,21 @@ purchasesRouter.post('/invoices/:id/payment', requirePermission('purchases:pay')
     sourceId: existing.id,
     performedBy: req.user!.fullName,
   });
-  recordActivity('Achats', 'Paiement', `Paiement enregistré — ${existing.invoice_number} (+${body.amount} DT, statut: ${computeInvoiceStatus(updated)})`, req.user!.fullName);
+  // Paid in cash while the till is open: the money leaves the drawer, as a cash-out linked to that
+  // same expense (one outflow, counted once).
+  let fromDrawer = false;
+  if (existing.payment_method === 'Espèces' && expenseId) {
+    const session = db.prepare("SELECT id FROM cash_sessions WHERE status = 'open' ORDER BY opened_at DESC LIMIT 1").get() as { id: string } | undefined;
+    if (session) {
+      db.prepare(
+        `INSERT INTO cash_movements (id, session_id, type, amount_mil, reason, comment, expense_id, created_by_id, created_by, created_at)
+         VALUES (?, ?, 'out', ?, ?, ?, ?, ?, ?, ?)`
+      ).run(randomUUID(), session.id, Math.round(body.amount * 1000), `Facture ${existing.invoice_number}${supplier ? ` — ${supplier.name}` : ''}`, 'Paiement fournisseur en espèces', expenseId, req.user!.id, req.user!.fullName, new Date().toISOString());
+      fromDrawer = true;
+      emitPosEvent({ type: 'cash.changed' });
+    }
+  }
+  recordActivity('Achats', 'Paiement', `Paiement enregistré — ${existing.invoice_number} (+${body.amount} DT, statut: ${computeInvoiceStatus(updated)})${fromDrawer ? ' — sorti de la caisse' : ''}`, req.user!.fullName);
   res.json(updated);
 }));
 

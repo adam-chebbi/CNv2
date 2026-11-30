@@ -5,6 +5,7 @@ import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type ActionItem } from './api';
 import { useCashSession } from './CashSessionControls';
 import { VisitPanel } from './VisitPanel';
+import { TableOrderOverlay } from './caisse/TableOrderOverlay';
 import { CancellationDecision } from './CancellationsPage';
 import { Badge, Btn, Card, cx, elapsed, Empty, ErrorNote, Loading, PageHeader, useAction, useLoader, useNow } from './ui';
 
@@ -55,6 +56,7 @@ export const ActionsPage: React.FC = () => {
   const floor = useLoader(() => posApi.floor(), []);
   const cash = useCashSession();
   const [visitId, setVisitId] = useState<string | null>(null);
+  const [orderVisitId, setOrderVisitId] = useState<string | null>(null);
   const [cancellationId, setCancellationId] = useState<string | null>(null);
   const { busy, error, run } = useAction();
   const now = useNow(15_000);
@@ -124,7 +126,15 @@ export const ActionsPage: React.FC = () => {
         )}
       </Card>
       <p className="text-xs text-gray-500">Les réservations et les avis se traitent depuis leurs écrans respectifs.</p>
-      {visitId && <VisitPanel visitId={visitId} sessionId={cash.session?.id ?? null} onClose={() => { setVisitId(null); void actions.reload(); }} />}
+      {visitId && (
+        <VisitPanel
+          visitId={visitId}
+          sessionId={cash.session?.id ?? null}
+          onOpenOrder={hasPermission('orders:take') ? (id) => { setVisitId(null); setOrderVisitId(id); } : undefined}
+          onClose={() => { setVisitId(null); void actions.reload(); }}
+        />
+      )}
+      {orderVisitId && <TableOrderOverlay visitId={orderVisitId} session={cash.session} onClose={() => { setOrderVisitId(null); void actions.reload(); }} />}
       {cancellationId && <CancellationDecision id={cancellationId} onClose={() => { setCancellationId(null); void actions.reload(); }} />}
     </div>
   );

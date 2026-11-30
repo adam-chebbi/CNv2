@@ -15,7 +15,7 @@ import { OfflineSaleModal } from '../OfflineRegister';
 import { PaymentPanel } from '../PaymentPanel';
 import { TableTransferModal } from '../TableTransfer';
 import { printBill } from '../ticket';
-import { QrPendingBanner, VisitPanel } from '../VisitPanel';
+import { CancelRequestModal, QrPendingBanner, VisitPanel } from '../VisitPanel';
 import { Badge, Btn, cx, elapsed, ErrorNote, Loading, Modal, Money, time, useAction, useLoader, useNow } from '../ui';
 
 // Caisse — screen B: products on the left (the only part that scrolls), the ticket on the right,
@@ -66,6 +66,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   useEffect(() => writeDraft(target, { lines, serviceType }), [lines, serviceType]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLines = (next: CartLineInput[] | ((p: CartLineInput[]) => CartLineInput[])) => setLinesState(next);
   const [pendingQty, setPendingQty] = useState(0);
+  const [cancelLine, setCancelLine] = useState<{ type: 'line' | 'order' | 'visit'; id: string; label: string } | null>(null);
   // Rush mode is remembered on this register (busy hours: match night, Ramadan evenings).
   const [rush, setRush] = useState(() => {
     try {
@@ -304,9 +305,14 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
 
         {sends.map((o, i) => (
           <div key={o.id}>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 mb-1">
-              Envoi {i + 1} · {time(o.createdAt)} {o.channel === 'qr' ? '· téléphone' : ''}
-            </p>
+            <div className="flex items-center gap-2 mb-1">
+              <p className="flex-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                Envoi {i + 1} · {time(o.createdAt)} {o.channel === 'qr' ? '· téléphone' : ''}
+              </p>
+              {hasPermission('orders:take') && o.lines.some((l) => l.status === 'active' && l.fireStatus === 'hold') && (
+                <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await posApi.fireOrder(o.id); await visit.reload(); })}>Envoyer la suite</Btn>
+              )}
+            </div>
             <ul className="space-y-1">
               {o.lines.map((l) => (
                 <li key={l.id} className={cx('flex items-center gap-2 text-sm', l.status !== 'active' && 'line-through text-gray-400')}>
@@ -314,6 +320,12 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
                   <span className="flex-1 min-w-0 truncate">{l.displayName}</span>
                   {l.status === 'active' && l.cancellationRequested ? <Badge tone="red">Annulation demandée</Badge> : l.status === 'active' && (l.fireStatus === 'hold' ? <Badge tone="violet">Suite</Badge> : l.prepStatus !== 'none' && <Badge tone={PREP_TONES[l.prepStatus]}>{PREP_LABELS[l.prepStatus]}</Badge>)}
                   <Money mil={l.totalMil} className="w-16 text-right tabular-nums" />
+                  {l.status === 'active' && l.prepStatus === 'ready' && hasPermission('prep:update') && (
+                    <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.prepLine(l.id, 'served'); await visit.reload(); })}>Servie</Btn>
+                  )}
+                  {l.status === 'active' && !l.cancellationRequested && openSale && hasPermission('cancel:request') && (
+                    <button onClick={() => setCancelLine({ type: 'line', id: l.id, label: `${l.quantity} × ${l.displayName}` })} aria-label={`Annuler ${l.displayName}`} title="Demander l’annulation" className="shrink-0 w-9 h-9 -my-1 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"><X size={14} /></button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -367,7 +379,10 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
                 </Btn>
               </div>
             )}
-            {lines.length === 0 && (
+            {lines.length === 0 && !hasPermission('pos:collect') && (
+              <p className="text-xs text-gray-500 text-center">L’encaissement se fait à la caisse.</p>
+            )}
+            {lines.length === 0 && hasPermission('pos:collect') && (
               <Btn variant="primary" size="lg" className="w-full" disabled={!canPayTable} onClick={payTable}>
                 <Banknote size={20} /> Encaisser <Money mil={openSale?.dueMil ?? 0} />
                 <kbd className="hidden lg:inline ml-1 px-1.5 rounded bg-white/20 text-[11px] font-mono">F8</kbd>
@@ -377,9 +392,11 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
               <Btn size="sm" disabled={!openSale || openSale.totalMil === 0} busy={busy} onClick={() => run(async () => { const r = await posApi.printBill(openSale!.id, registerId, session?.id ?? null); if (!r.queued) await printBill(openSale!, r.document); })}>
                 <Printer size={14} /> Addition
               </Btn>
-              <Btn size="sm" disabled={!openSale || (openSale.totalMil === 0 && !openSale.orders.some((o) => o.status === 'validated' && o.lines.some((l) => l.status === 'active'))) || !hasPermission('pos:collect')} onClick={payTable}>
-                <Split size={14} /> Partager
-              </Btn>
+              {hasPermission('pos:collect') && (
+                <Btn size="sm" disabled={!openSale || (openSale.totalMil === 0 && !openSale.orders.some((o) => o.status === 'validated' && o.lines.some((l) => l.status === 'active')))} onClick={payTable}>
+                  <Split size={14} /> Partager
+                </Btn>
+              )}
               <Btn size="sm" onClick={() => setPanel('details')}>
                 <ClipboardList size={14} /> Détails
               </Btn>
@@ -504,7 +521,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
       {panel === 'menu' && v && (
         <Modal title={`Table ${v.table.name}`} onClose={() => setPanel(null)}>
           <div className="grid grid-cols-2 gap-2">
-            <MenuTile icon={ClipboardList} label="Détails" hint="Envois, code client, annulations" onClick={() => setPanel('details')} />
+            <MenuTile icon={ClipboardList} label="Détails" hint="Code client, couverts, annuler la visite" onClick={() => setPanel('details')} />
             <MenuTile icon={Users} label="Couverts" hint={v.covers ? `${v.covers} personnes` : 'À saisir'} onClick={() => setPanel('details')} />
             <MenuTile icon={ArrowRightLeft} label="Déplacer" hint={hasPermission('tables:transfer') ? 'Vers une table libre' : 'Demandez au gérant'} disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('transfer')} />
             <MenuTile icon={Merge} label="Fusionner" hint={hasPermission('tables:transfer') ? 'Avec une table occupée' : 'Demandez au gérant'} disabled={!hasPermission('tables:transfer')} onClick={() => setPanel('merge')} />
@@ -518,6 +535,16 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             />
           </div>
         </Modal>
+      )}
+      {cancelLine && (
+        <CancelRequestModal
+          target={cancelLine}
+          onClose={() => setCancelLine(null)}
+          onDone={() => {
+            setCancelLine(null);
+            void visit.reload();
+          }}
+        />
       )}
       {panel === 'details' && v && (
         <VisitPanel

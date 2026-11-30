@@ -5,7 +5,7 @@ import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type LiveTable } from './api';
 import { useCashSession } from './CashSessionControls';
 import { FloorCanvas2D, type TableLook } from './floor/FloorCanvas2D';
-import { TableTerminal } from './TableTerminal';
+import { TableOrderOverlay } from './caisse/TableOrderOverlay';
 import { VisitPanel } from './VisitPanel';
 import { Btn, Card, cx, elapsed, Empty, ErrorNote, Field, inputCls, Loading, Modal, Money, PageHeader, time, useAction, useLoader, useNow } from './ui';
 
@@ -385,14 +385,13 @@ export const FloorPage: React.FC = () => {
         />
       )}
       {terminalId && (
-        <TableTerminal
+        <TableOrderOverlay
           visitId={terminalId}
-          floor={data}
-          sessionId={cash.session?.id ?? null}
-          registerId={cash.session?.registerId ?? null}
-          onSwitch={setTerminalId}
-          onClose={() => {
+          session={cash.session}
+          onSessionChanged={() => void cash.refresh()}
+          onClose={(message) => {
             setTerminalId(null);
+            if (message) setDoneNotice(message);
             void floor.reload();
           }}
         />
@@ -401,6 +400,7 @@ export const FloorPage: React.FC = () => {
         <VisitPanel
           visitId={visitId}
           sessionId={cash.session?.id ?? null}
+          onOpenOrder={hasPermission('orders:take') ? (id) => { setVisitId(null); setTerminalId(id); } : undefined}
           onClose={() => {
             setVisitId(null);
             void floor.reload();

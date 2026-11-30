@@ -118,6 +118,9 @@ export const MovementModal: React.FC<{ session: CashSessionDetail; onClose: () =
   const [reason, setReason] = useState('');
   const [comment, setComment] = useState('');
   const [expenseId, setExpenseId] = useState('');
+  // A cash-out is an expense paid from the drawer (it becomes the expense) or money to the bank.
+  const [outKind, setOutKind] = useState<'expense' | 'bank'>('expense');
+  const [category, setCategory] = useState('Achats divers');
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [key] = useState(newIdempotencyKey);
   const { busy, error, run } = useAction();
@@ -149,7 +152,7 @@ export const MovementModal: React.FC<{ session: CashSessionDetail; onClose: () =
             variant="primary"
             busy={busy}
             disabled={!mil || mil <= 0 || !reason.trim()}
-            onClick={() => run(async () => onDone(await posApi.movement(session.id, { type, amountMil: mil!, reason: reason.trim(), comment: comment.trim() || undefined, expenseId: type === 'out' && expenseId ? expenseId : undefined }, key)))}
+            onClick={() => run(async () => onDone(await posApi.movement(session.id, { type, amountMil: mil!, reason: reason.trim(), comment: comment.trim() || undefined, outKind, expenseId: type === 'out' && outKind === 'expense' && expenseId ? expenseId : undefined, categoryName: type === 'out' && outKind === 'expense' && !expenseId ? category : undefined }, key)))}
           >
             Enregistrer
           </Btn>
@@ -165,7 +168,20 @@ export const MovementModal: React.FC<{ session: CashSessionDetail; onClose: () =
           <ArrowUpCircle size={18} /> Sortie
         </button>
       </div>
-      {type === 'out' && expenses.length > 0 && (
+      {type === 'out' && (
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Nature de la sortie">
+          <button onClick={() => setOutKind('expense')} aria-pressed={outKind === 'expense'} className={cx('min-h-[48px] rounded-xl border text-sm font-semibold', outKind === 'expense' ? 'border-amber-500 bg-amber-50' : 'border-gray-200')}>Dépense (achat, livraison…)</button>
+          <button onClick={() => { setOutKind('bank'); setExpenseId(''); }} aria-pressed={outKind === 'bank'} className={cx('min-h-[48px] rounded-xl border text-sm font-semibold', outKind === 'bank' ? 'border-sky-500 bg-sky-50' : 'border-gray-200')}>Dépôt en banque / retrait</button>
+        </div>
+      )}
+      {type === 'out' && outKind === 'expense' && !expenseId && (
+        <Field label="Catégorie de la dépense" hint="La dépense est créée dans « Dépenses » avec ce mouvement : rien à ressaisir.">
+          <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value)}>
+            {['Achats divers', 'Fournitures', 'Entretien & réparations', 'Transport & livraison', 'Petit matériel', 'Autre'].map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </Field>
+      )}
+      {type === 'out' && outKind === 'expense' && expenses.length > 0 && (
         <Field label="Dépense déjà saisie (facultatif)" hint="Liée au mouvement : aucune nouvelle dépense n'est créée.">
           <select className={inputCls} value={expenseId} onChange={(e) => pickExpense(e.target.value)}>
             <option value="">— Aucune —</option>
@@ -179,7 +195,7 @@ export const MovementModal: React.FC<{ session: CashSessionDetail; onClose: () =
       <Field label="Motif (obligatoire)">
         <input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="ex. achat de pain, apport de monnaie" />
       </Field>
-      <Field label="Commentaire / justificatif" hint="Si la dépense est déjà saisie dans Dépenses, ce mouvement ne la recrée pas.">
+      <Field label="Commentaire / justificatif">
         <input className={inputCls} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
     </Modal>

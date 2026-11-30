@@ -420,7 +420,7 @@ registerActionProvider(() => {
   }));
 });
 
-const actionsFor = (user: AuthedUser) => {
+export const actionsFor = (user: AuthedUser) => {
   const seeAll = canSeeAllTables(user);
   const mine = assignedTableIds(user.id);
   return actionProviders

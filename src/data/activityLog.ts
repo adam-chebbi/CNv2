@@ -9,7 +9,17 @@ export interface ActivityLogEntry {
   module: string;
   action: string;
   description: string;
+  entity?: string | null;
+  before?: unknown;
+  after?: unknown;
 }
+
+// Quick filters of the Journal: the till and the floor group several modules each.
+export const JOURNAL_DOMAINS: Record<string, string[]> = {
+  Caisse: ['Caisse', 'Annulations', 'Impression', 'Recette', 'Offres', 'Fidélité', 'Clients'],
+  Salle: ['Salle', 'Commandes', 'Réservations', 'Préparation'],
+};
+export const JOURNAL_FILTER_KEY = 'cn_journal_filter';
 
 export const ACTIVITY_MODULES: string[] = ['Ventes', 'Stock', 'Produits', 'Catalogue'];
 

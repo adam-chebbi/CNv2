@@ -3,6 +3,8 @@ import { BadgePercent, Plus } from 'lucide-react';
 import { formatDt, parseDtInput } from '../data/money';
 import { posApi, type Discount, type DiscountInput } from './api';
 import { Badge, Btn, Card, cx, Empty, ErrorNote, Field, inputCls, Loading, Modal, PageHeader, useAction, useLoader } from './ui';
+import { useAuth } from '../auth/AuthContext';
+import { TargetedOffers } from './LoyaltyPage';
 
 // Réductions et offres (cahier des charges §8.5): percent or fixed amount, products or categories,
 // dates, days, hours, minimum ticket, identified customers only, stacking.
@@ -99,14 +101,31 @@ const OfferForm: React.FC<{ initial?: Discount; onClose: () => void; onSaved: ()
   );
 };
 
+// One offers screen: offers for everyone (or identified customers) and targeted offers, which are
+// offers restricted to the customers matching some criteria.
 export const OffersPage: React.FC = () => {
-  const list = useLoader(() => posApi.discounts(), []);
+  const { hasPermission } = useAuth();
+  const canOffers = hasPermission('offers:manage');
+  const list = useLoader(() => (canOffers ? posApi.discounts() : Promise.resolve([] as Discount[])), [canOffers]);
   const [editing, setEditing] = useState<Discount | 'new' | null>(null);
+  const canTarget = hasPermission('loyalty:manage');
+  const [who, setWho] = useState<'all' | 'everyone' | 'targeted'>('all');
   return (
     <div className="space-y-4">
-      <PageHeader icon={BadgePercent} title="Réductions & offres" actions={<Btn variant="primary" onClick={() => setEditing('new')}><Plus size={14} /> Offre</Btn>} />
+      <PageHeader icon={BadgePercent} title="Réductions & offres" actions={canOffers && <Btn variant="primary" onClick={() => setEditing('new')}><Plus size={14} /> Offre</Btn>} />
       <ErrorNote message={list.error} />
-      <Card>
+      {canTarget && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Pour qui">
+          <span className="text-xs font-semibold text-gray-500">Pour qui :</span>
+          {([['all', 'Toutes'], ['everyone', 'Tous les clients'], ['targeted', 'Clients ciblés']] as const).map(([v, label]) => (
+            <button key={v} type="button" onClick={() => setWho(v)} aria-pressed={who === v} className={cx('min-h-[36px] px-3.5 rounded-full border text-xs font-semibold', who === v ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-gray-200 text-gray-700')}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {canOffers && (who === 'all' || who === 'everyone' || !canTarget) && (
+      <Card title={canTarget ? 'Pour tous les clients' : undefined}>
         {list.loading ? <Loading /> : (list.data ?? []).length === 0 ? <Empty>Aucune offre.</Empty> : (
           <ul className="divide-y divide-gray-100">
             {list.data!.map((d) => (
@@ -121,6 +140,8 @@ export const OffersPage: React.FC = () => {
           </ul>
         )}
       </Card>
+      )}
+      {canTarget && (who === 'all' || who === 'targeted') && <TargetedOffers />}
       {editing && <OfferForm initial={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void list.reload(); }} />}
     </div>
   );

@@ -46,6 +46,7 @@ import { customerAccountRouter } from './routes/customerAccount.js';
 import { customersRouter } from './routes/customers.js';
 import { reservationsPublicRouter, reservationsRouter } from './routes/reservations.js';
 import { teamRouter } from './routes/team.js';
+import { alertsRouter } from './routes/alerts.js';
 import { posReportsRouter } from './routes/posReports.js';
 import { equipmentRouter } from './routes/equipment.js';
 import { setupStatusRouter } from './routes/setupStatus.js';
@@ -154,6 +155,7 @@ export const createApp = (): express.Express => {
   app.use('/api/pos', customersRouter);
   app.use('/api/pos', reservationsRouter);
   app.use('/api/pos', teamRouter);
+  app.use('/api/pos', alertsRouter);
   app.use('/api/pos', posReportsRouter);
   app.use('/api/pos', equipmentRouter);
   app.use('/api/pos', setupStatusRouter);

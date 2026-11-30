@@ -1,4 +1,5 @@
 import { todayIso } from './data/dateUtils';
+import { ImportSteps } from './components/ImportSteps';
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { useCookieConsent } from './context/CookieConsentContext';
 import { getCookie, setCookie } from './lib/cookies';
@@ -96,6 +97,7 @@ const ProductsImportPage = lazy(() => import('./components/ProductsImportPage').
 const SubRecipesPage = lazy(() => import('./components/SubRecipesPage').then((m) => ({ default: m.SubRecipesPage })));
 
 // Lazy-loaded: Journal d'activité.
+const AlertHistoryPage = lazy(() => import('./pos/AlertHistoryPage').then((m) => ({ default: m.AlertHistoryPage })));
 const ActivityLogPage = lazy(() => import('./components/ActivityLogPage').then((m) => ({ default: m.ActivityLogPage })));
 const SettingsPage = lazy(() => import('./components/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const SessionsPage = lazy(() => import('./components/SessionsPage').then((m) => ({ default: m.SessionsPage })));
@@ -195,11 +197,28 @@ export default function App() {
       setActiveTab('pos');
       setActiveSubItem((e as CustomEvent<string>).detail ?? '');
     };
+    // Any screen of the app, e.g. the one Journal from the Pilotage ({ tab: 'activity_log' }).
+    const openScreen = (e: Event) => {
+      const d = (e as CustomEvent<{ tab: string; sub?: string }>).detail;
+      if (!d?.tab) return;
+      setActiveTab(d.tab);
+      setActiveSubItem(d.sub ?? '');
+    };
     window.addEventListener('cn:open-menu', openMenu);
     window.addEventListener('cn:open-pos', openPos);
+    // The one product sheet, opened from Carte & disponibilités.
+    const editProduct = (e: Event) => {
+      setEditingProductId((e as CustomEvent<string>).detail);
+      setActiveTab('products_recipes_mgmt');
+      setActiveSubItem('prm_add_product');
+    };
+    window.addEventListener('cn:open', openScreen);
+    window.addEventListener('cn:edit-product', editProduct);
     return () => {
+      window.removeEventListener('cn:edit-product', editProduct);
       window.removeEventListener('cn:open-menu', openMenu);
       window.removeEventListener('cn:open-pos', openPos);
+      window.removeEventListener('cn:open', openScreen);
     };
   }, [setActiveTab, setActiveSubItem]);
 
@@ -279,6 +298,11 @@ export default function App() {
   const [subRecipes, setSubRecipes] = useState<SubRecipe[]>([]);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [activityLog, setActivityLog] = useState<ActivityLogEntry[]>([]);
+  // The Journal shows the till and the floor too: fresh entries each time it is opened.
+  useEffect(() => {
+    if (activeTab !== 'activity_log') return;
+    void activityLogApi.getActivityLog().then(setActivityLog).catch(() => undefined);
+  }, [activeTab]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -1008,22 +1032,7 @@ export default function App() {
             ) : sectionItem ? (
               <SectionLauncher item={sectionItem} go={go} />
             ) : activeTab === 'notifications' ? (
-              <Suspense fallback={<StockPageLoadingFallback />}>
-                <NotificationsPage
-                  isDarkMode={isDarkMode}
-                  stockProducts={stockProducts}
-                  stockLots={stockLots}
-                  stockLedger={stockLedger}
-                  articles={catalogArticles}
-                  subRecipes={subRecipes}
-                  suppliers={suppliers}
-                  invoices={supplierInvoices}
-                  treatedAlerts={treatedAlerts}
-                  onNavigate={handleNavigateFromAlert}
-                  onMarkAlertTreated={handleMarkAlertTreated}
-                  onMarkAlertUnread={handleMarkAlertUnread}
-                />
-              </Suspense>
+              <Suspense fallback={<StockPageLoadingFallback />}><AlertHistoryPage /></Suspense>
             ) : activeTab === 'sales_mgmt' && (activeSubItem === 'sales' || activeSubItem === '') ? (
               // The takings come from the till's tickets: one source of truth for the money.
               <PosModule subId="pos_sales_report" section="pos_admin" />
@@ -1055,7 +1064,7 @@ export default function App() {
                 onSaveTickets={handleSaveManualSalesTickets}
                 onSaveInternalConsumption={handleSaveInternalConsumption}
               />
-            ) : activeTab === 'sales_mgmt' && activeSubItem === 'sales_import' ? (
+            ) : (activeTab === 'sales_mgmt' && activeSubItem === 'sales_import') || (activeTab === 'data_import' && activeSubItem === 'import_sales') ? (
               <Suspense
                 fallback={
                   <div className="flex items-center justify-center gap-2 py-24 text-sm text-gray-500 dark:text-gray-400">
@@ -1064,6 +1073,7 @@ export default function App() {
                   </div>
                 }
               >
+                {activeTab === 'data_import' && <ImportSteps />}
                 <ImportSalesPage
                   isDarkMode={isDarkMode}
                   articles={catalogArticles}
@@ -1201,8 +1211,9 @@ export default function App() {
                   onRenameUnit={handleRenameStockUnit}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_import' ? (
+            ) : (activeTab === 'stock' && activeSubItem === 'stock_import') || (activeTab === 'data_import' && activeSubItem === 'import_stock') ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
+                {activeTab === 'data_import' && <ImportSteps />}
                 <StockImportPage
                   isDarkMode={isDarkMode}
                   products={stockProducts}
@@ -1317,9 +1328,12 @@ export default function App() {
                   onDeleteExtra={handleDeleteExtra}
                 />
               </Suspense>
-            ) : activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_import' ? (
+            ) : (activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_import') || (activeTab === 'data_import' && (activeSubItem === 'import_products' || activeSubItem === 'import_subrecipes')) ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
+                {activeTab === 'data_import' && <ImportSteps />}
                 <ProductsImportPage
+                  key={activeSubItem}
+                  initialType={activeSubItem === 'import_subrecipes' ? 'subrecipes' : activeSubItem === 'import_products' ? 'products' : undefined}
                   isDarkMode={isDarkMode}
                   categories={productCategories}
                   subCategories={productSubCategories}
@@ -1449,9 +1463,12 @@ export default function App() {
                   onIntegrateInvoice={handleIntegrateOcrInvoice}
                 />
               </Suspense>
-            ) : activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_import' ? (
+            ) : (activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_import') || (activeTab === 'data_import' && ['import_purchases', 'import_suppliers', 'import_invoices'].includes(activeSubItem)) ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
+                {activeTab === 'data_import' && <ImportSteps />}
                 <PurchasesImportPage
+                  key={activeSubItem}
+                  initialType={activeSubItem === 'import_purchases' ? 'orders' : activeSubItem === 'import_suppliers' ? 'suppliers' : activeSubItem === 'import_invoices' ? 'invoices' : undefined}
                   isDarkMode={isDarkMode}
                   suppliers={suppliers}
                   products={stockProducts}
@@ -1730,100 +1747,8 @@ export default function App() {
                 />
               </Suspense>
             ) : (
-              <>
-                {/* Page Header Bar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                  <div>
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
-                      Tableau de bord
-                    </h1>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Bienvenue dans l'espace de gestion et point de vente Café Noir.
-                    </p>
-                  </div>
-
-                  {/* Action: Récupérer */}
-                  <button
-                    id="dashboard-refresh-button"
-                    onClick={handleRefresh}
-                    disabled={isRefreshing}
-                    className="self-start sm:self-auto inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-xs font-semibold text-gray-700 dark:text-gray-200 shadow-2xs transition active:scale-98 cursor-pointer disabled:opacity-70"
-                  >
-                    <RotateCw
-                      size={14}
-                      className={`text-gray-500 dark:text-gray-400 ${isRefreshing ? 'animate-spin text-emerald-600' : ''}`}
-                    />
-                    <span>Récupérer</span>
-                  </button>
-                </div>
-
-                {/* Hero Dark Greeting Banner */}
-                <HeroBanner
-                  todaySalesLabel={heroTodayData.turnover}
-                  growthLabel={heroTodayData.turnoverChange}
-                  growthIsPositive={!heroTodayData.turnoverChange.startsWith('-')}
-                  onNavigate={(tab, sub) => {
-                    setActiveTab(tab);
-                    setActiveSubItem(sub ?? '');
-                  }}
-                />
-
-                {/* Section Analyse de gestion (Placed BEFORE the KPI cards as requested) */}
-                <AnalysisFilterBar
-                  activePeriod={activePeriod}
-                  onPeriodChange={setActivePeriod}
-                  compareWithPrevious={compareWithPrevious}
-                  onToggleCompare={() => setCompareWithPrevious(!compareWithPrevious)}
-                  customStartDate={customRange.start}
-                  customEndDate={customRange.end}
-                  onCustomDateChange={(start, end) => setCustomRange({ start, end })}
-                />
-
-                {/* KPI Cards Section: 5 Classic Cards + "Voir plus d'indicateurs" button for Coût du personnel, Valeur du stock, Nombre de tickets, Marge estimée */}
-                <MetricCards
-                  data={dashboardPeriodData}
-                  caisseActuelle={formatDashboardAmount(cashKpis.especes + cashKpis.carte + cashKpis.restoNet)}
-                  compareWithPrevious={compareWithPrevious}
-                  onNavigate={(tab, sub) => {
-                    setActiveTab(tab);
-                    setActiveSubItem(sub ?? '');
-                  }}
-                />
-
-                {/* Hourly sales heatmap (Ventes par heure et par jour) & Plan Overview (Objectifs & Répartition) Row */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div className="lg:col-span-8">
-                    <ActivityHeatmap data={dailySalesCalendarData} />
-                  </div>
-                  <div className="lg:col-span-4">
-                    <PlanOverview
-                      categories={categoryShareData.categories}
-                      monthlyTarget={categoryShareData.monthlyTarget}
-                      achievedToDate={categoryShareData.achievedToDate}
-                      isCustomTarget={categoryShareData.isCustomTarget}
-                      onSetMonthlyTarget={handleSetMonthlyTarget}
-                    />
-                  </div>
-                </div>
-
-                {/* Sales Chart: Ventes par jours with Jours/Mois/Année filters & period comparison */}
-                <SalesChart data={salesByPeriodData} compareWithPrevious={compareWithPrevious} />
-
-                {/* Purchases Chart: Vue d'ensemble des achats — bar chart with Jours/Mois/Année filters */}
-                <PurchasesChart orders={purchaseOrders} />
-
-                {/* Top/Least Products, Top CA/Margin Products, Low Stock (Top 5) & Primary Alerts */}
-                <ProductsAndStock
-                  topProducts={productRankings.top}
-                  leastProducts={productRankings.least}
-                  topRevenueProducts={productRankings.topRevenue}
-                  topMarginProducts={productRankings.topMargin}
-                  lowStockProducts={lowStockDashboardList}
-                  alerts={dashboardAlerts}
-                  onViewAllProducts={() => setModalType('products')}
-                  onRestockClick={() => setModalType('restock')}
-                />
-              </>
+              // One home dashboard: the Pilotage, fed by the till (the V1 imported-sales dashboard is retired).
+              <PosModule subId="pos_dashboard" section="pos_admin" />
             )}
         </div>
       </main>

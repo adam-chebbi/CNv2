@@ -41,8 +41,8 @@ export interface AutoExpenseInput {
 // record is ever cancelled. Amounts <= 0 are silently skipped, same defensive rule as the sale-VAT
 // expense this pattern was first built for — a payment record must never fail to save because this
 // side effect had nothing to log.
-export const recordAutoExpense = (input: AutoExpenseInput): void => {
-  if (input.amount <= 0) return;
+export const recordAutoExpense = (input: AutoExpenseInput): string | null => {
+  if (input.amount <= 0) return null;
   const categoryId = ensureExpenseCategoryId(input.categoryName);
   const id = randomUUID();
   const createdAt = new Date().toISOString();
@@ -54,4 +54,5 @@ export const recordAutoExpense = (input: AutoExpenseInput): void => {
     paymentMethod: input.paymentMethod, comment: input.comment, createdAt, sourceType: input.sourceType, sourceId: input.sourceId,
   });
   recordActivity('Dépenses', 'Création', `Dépense créée automatiquement — ${input.title} (${input.amount.toFixed(3)} DT)`, input.performedBy);
+  return id;
 };

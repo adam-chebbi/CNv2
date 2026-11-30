@@ -1,5 +1,6 @@
 import { todayIso } from '../data/dateUtils';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiGet } from '../api/client';
 import { useQueryParam } from '../hooks/useQueryParam';
 import {
   CalendarDays,
@@ -129,6 +130,18 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
   }, [weekAnchorRaw]);
   const monday = useMemo(() => getMondayOfWeek(weekAnchor), [weekAnchor]);
   const weekDates = useMemo(() => getWeekDates(monday), [monday]);
+  // The real clock-ins (Pointage at the till), shown next to the planned schedule.
+  const [clockIns, setClockIns] = useState<Map<string, { start: string | null; end: string | null }>>(new Map());
+  useEffect(() => {
+    let live = true;
+    apiGet<{ presence: { employeeId: string; date: string; start: string | null; end: string | null }[] }>(`/pos/team/presence?from=${weekDates[0]}&to=${weekDates[6]}`)
+      .then((r) => live && setClockIns(new Map(r.presence.map((p) => [`${p.employeeId}|${p.date}`, { start: p.start, end: p.end }]))))
+      .catch(() => live && setClockIns(new Map()));
+    return () => {
+      live = false;
+    };
+  }, [weekDates, dayRecords]);
+  const hhmm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tunis' }) : '…');
 
   const [shiftsModalOpen, setShiftsModalOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -286,6 +299,11 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                             {record && record.shiftIds.length > 0 && (
                               <span className="opacity-80 leading-tight">
                                 {record.shiftIds.length === 2 ? 'Shift 1 + 2' : shiftLabel(record.shiftIds[0], shifts).split(' — ')[0]}
+                              </span>
+                            )}
+                            {clockIns.get(`${emp.id}|${date}`) && (
+                              <span className="leading-tight text-gray-700 dark:text-gray-200 font-bold" title="Pointage réel">
+                                ⏱ {hhmm(clockIns.get(`${emp.id}|${date}`)!.start)}–{hhmm(clockIns.get(`${emp.id}|${date}`)!.end)}
                               </span>
                             )}
                           </button>

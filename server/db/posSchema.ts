@@ -1005,4 +1005,22 @@ const applyCaisseUpgrades = (db: Db): void => {
   addColumn(db, 'customers', 'kind', "kind TEXT NOT NULL DEFAULT 'account'");
   // One customer record keyed by phone: the ardoise points at it (server/lib/customerLink.ts).
   addColumn(db, 'credit_accounts', 'customer_id', 'customer_id TEXT REFERENCES customers(id)');
+  // The manual discount ceiling moved from the till settings to the rules (Règles): keep its value.
+  db.prepare("INSERT OR IGNORE INTO pos_settings (key, value, updated_at) SELECT 'rule.manual_discount_max_percent', MIN(CAST(value AS INTEGER), 99), updated_at FROM pos_settings WHERE key = 'manual_discount_max_percent'").run();
+  // History of the one alert feed (Notifications & Alertes): when each alert appeared and was resolved.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS alert_log (
+      id TEXT PRIMARY KEY,
+      key TEXT NOT NULL,
+      grp TEXT NOT NULL,
+      level TEXT NOT NULL,
+      title TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      target TEXT NOT NULL,
+      first_seen_at TEXT NOT NULL,
+      last_seen_at TEXT NOT NULL,
+      resolved_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_alert_log_open ON alert_log(key) WHERE resolved_at IS NULL;
+  `);
 };

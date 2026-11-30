@@ -9,6 +9,7 @@ import { tunisClock } from '../data/pricing';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../data/cashSession';
 import { formatMinutes } from '../data/timeclock';
 import { usePosEvents } from '../hooks/usePosEvents';
+import { JOURNAL_FILTER_KEY } from '../data/activityLog';
 import { Badge, Btn, Card, cx, dateTime, durationLabel, Empty, ErrorNote, Field, inputCls, Loading, Money, openPosScreen, PageHeader, useLoader } from './ui';
 
 // Tableau de bord de la direction, rapport des ventes et journal détaillé (cahier des charges §16).
@@ -217,44 +218,22 @@ export const SalesReportPage: React.FC = () => {
   );
 };
 
-interface JournalRow { id: string; at: string; user: string; module: string; action: string; description: string; entity: string | null; before: unknown; after: unknown }
-
+// The one Journal is "Journal d'activité" (all modules, filters, before / after values). This
+// Pilotage tab opens it with the till and floor entries selected.
 export const JournalPage: React.FC = () => {
-  const [f, setF] = useState({ from: daysAgo(6), to: today(), module: '' });
-  const [open, setOpen] = useState<string | null>(null);
-  const journal = useLoader(() => apiGet<{ rows: JournalRow[]; modules: string[] }>(`/pos/journal?from=${f.from}&to=${f.to}${f.module ? `&module=${encodeURIComponent(f.module)}` : ''}`), [f]);
+  const open = () => {
+    try {
+      sessionStorage.setItem(JOURNAL_FILTER_KEY, 'domain:Caisse');
+    } catch {
+      /* the filter is a convenience */
+    }
+    window.dispatchEvent(new CustomEvent('cn:open', { detail: { tab: 'activity_log' } }));
+  };
+  React.useEffect(open, []);
   return (
-    <div className="space-y-4">
-      <PageHeader icon={History} title="Journal détaillé" subtitle="Non modifiable. Valeurs avant / après des opérations sensibles. Les secrets ne sont jamais enregistrés." />
-      <div className="flex flex-wrap gap-2 items-end">
-        <Field label="Du"><input type="date" className={inputCls} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-        <Field label="Au"><input type="date" className={inputCls} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
-        <Field label="Module"><select className={inputCls} value={f.module} onChange={(e) => setF({ ...f, module: e.target.value })}><option value="">Tous</option>{(journal.data?.modules ?? []).map((m) => <option key={m}>{m}</option>)}</select></Field>
-      </div>
-      <ErrorNote message={journal.error} />
-      <Card>
-        {journal.loading ? <Loading /> : (journal.data?.rows ?? []).length === 0 ? <Empty>Aucune entrée.</Empty> : (
-          <ul className="divide-y divide-gray-100 text-sm">
-            {journal.data!.rows.map((r) => (
-              <li key={r.id} className="py-1.5">
-                <button className="w-full text-left flex flex-wrap gap-2 items-center" onClick={() => setOpen(open === r.id ? null : r.id)}>
-                  <span className="text-xs text-gray-500 w-32">{dateTime(r.at)}</span>
-                  <Badge>{r.module}</Badge>
-                  <span className="font-semibold">{r.action}</span>
-                  <span className="flex-1 text-gray-700">{r.description}</span>
-                  <span className="text-xs text-gray-500">{r.user}</span>
-                </button>
-                {open === r.id && (r.before !== null || r.after !== null) && (
-                  <div className="grid md:grid-cols-2 gap-2 mt-2 text-xs">
-                    <pre className="bg-gray-50 rounded-lg p-2 overflow-x-auto">Avant : {JSON.stringify(r.before, null, 2)}</pre>
-                    <pre className="bg-emerald-50 rounded-lg p-2 overflow-x-auto">Après : {JSON.stringify(r.after, null, 2)}</pre>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    </div>
+    <Card>
+      <p className="text-sm text-gray-700 flex items-center gap-2"><History size={16} /> Le journal a déménagé : un seul « Journal d'activité » pour toute l'application.</p>
+      <Btn variant="primary" onClick={open}>Ouvrir le journal (Caisse)</Btn>
+    </Card>
   );
 };

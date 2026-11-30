@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
+import { rule } from '../lib/rules.js';
 import { recordActivity } from '../lib/activity.js';
 import { emitPosEvent } from '../lib/events.js';
 import { getPosSetting, loadActiveDiscountRules, loadPricingCatalog, rowToDiscount, setPosSetting, type DiscountRow } from '../lib/posCatalog.js';
@@ -206,7 +207,8 @@ export const assertManualDiscountAllowed = (
   if (!manual) return;
   if (!user.isSuperAdmin && !user.permissions.includes('pos:discount')) throw new ApiError(403, "Vous n'avez pas la permission d'appliquer une remise.");
   if (!manual.reason?.trim()) throw new ApiError(400, 'Une remise manuelle doit avoir un motif.');
-  const capPercent = Number(getPosSetting('manual_discount_max_percent', String(POS_SETTING_DEFAULTS.manualDiscountMaxPercent)));
+  // The ceiling is a rule (Règles), with history and reason, like every limit.
+  const capPercent = rule<number>('manual_discount_max_percent');
   // A whole ticket at 0 is an offer, not a discount: "Tout offrir" (one daily ceiling for offers).
   if (subtotalMil > 0 && appliedMil >= subtotalMil) throw new ApiError(409, 'Pour offrir tout le ticket, utilisez « Tout offrir » (plafond « offert » du jour).');
   // The ceiling binds the team; whoever sets it (direction, pos:settings) is not bound by it.
@@ -236,7 +238,7 @@ posCatalogRouter.post('/quote', requireAnyPermission('pos:sell', 'orders:take'),
 // --- Settings -------------------------------------------------------------------------------------
 
 export const readPosSettings = (): PosSettings => ({
-  manualDiscountMaxPercent: Number(getPosSetting('manual_discount_max_percent', String(POS_SETTING_DEFAULTS.manualDiscountMaxPercent))),
+  manualDiscountMaxPercent: rule<number>('manual_discount_max_percent'),
   consumptionZone: getPosSetting('consumption_zone', POS_SETTING_DEFAULTS.consumptionZone) as PosSettings['consumptionZone'],
   googleReviewUrl: getPosSetting('google_review_url', POS_SETTING_DEFAULTS.googleReviewUrl),
   reservationDurationMinutes: Number(getPosSetting('reservation_duration_minutes', String(POS_SETTING_DEFAULTS.reservationDurationMinutes))),
@@ -266,7 +268,8 @@ export const receiptIdentity = () => {
 };
 
 const settingsSchema = z.object({
-  manualDiscountMaxPercent: z.number().int().min(0).max(100),
+  // Shown for information; changed in Règles only.
+  manualDiscountMaxPercent: z.number().int().min(0).max(100).optional(),
   consumptionZone: z.enum(['Réserve principale', 'Dépôt']),
   googleReviewUrl: z.union([z.literal(''), z.string().url().max(500)]),
   reservationDurationMinutes: z.number().int().min(15).max(480),
@@ -298,7 +301,6 @@ posCatalogRouter.put('/settings', requirePermission('pos:settings'), asyncHandle
   const user = req.user!;
   const before = readPosSettings();
   db.transaction(() => {
-    setPosSetting('manual_discount_max_percent', String(body.manualDiscountMaxPercent), user.fullName);
     setPosSetting('consumption_zone', body.consumptionZone, user.fullName);
     setPosSetting('google_review_url', body.googleReviewUrl, user.fullName);
     setPosSetting('reservation_duration_minutes', String(body.reservationDurationMinutes), user.fullName);
@@ -322,6 +324,32 @@ posCatalogRouter.put('/settings', requirePermission('pos:settings'), asyncHandle
     recordActivity('Caisse', 'Paramètres', 'Paramètres de la caisse modifiés', user.fullName, { userId: user.id, before, after: body });
   })();
   res.json(readPosSettings());
+}));
+
+// Café identity printed on receipts: edited in the general Paramètres (settings:manage).
+const identitySchema = settingsSchema.pick({ legalName: true, address: true, phone: true, website: true, taxId: true, tradeRegister: true, receiptThanks: true, openingHoursText: true });
+posCatalogRouter.put('/settings/identity', requireAnyPermission('settings:manage', 'pos:settings'), asyncHandler((req, res) => {
+  const body = identitySchema.parse(req.body);
+  const user = req.user!;
+  const before = readPosSettings();
+  db.transaction(() => {
+    setPosSetting('legal_name', body.legalName, user.fullName);
+    setPosSetting('legal_address', body.address, user.fullName);
+    setPosSetting('legal_phone', body.phone, user.fullName);
+    setPosSetting('legal_website', body.website, user.fullName);
+    setPosSetting('legal_tax_id', body.taxId, user.fullName);
+    setPosSetting('legal_trade_register', body.tradeRegister, user.fullName);
+    setPosSetting('receipt_thanks', body.receiptThanks, user.fullName);
+    setPosSetting('opening_hours_text', body.openingHoursText, user.fullName);
+    recordActivity('Paramètres', 'Identité du café', 'Identité imprimée sur les tickets modifiée', user.fullName, { userId: user.id, before: receiptIdentity(), after: body });
+  })();
+  void before;
+  res.json(readPosSettings());
+}));
+
+posCatalogRouter.get('/settings/identity', requireAnyPermission('settings:manage', 'pos:settings'), asyncHandler((_req, res) => {
+  const s = readPosSettings();
+  res.json({ legalName: s.legalName, address: s.address, phone: s.phone, website: s.website, taxId: s.taxId, tradeRegister: s.tradeRegister, receiptThanks: s.receiptThanks, openingHoursText: s.openingHoursText });
 }));
 
 // --- Variant consumption (§8.2, §14.2) -------------------------------------------------------------

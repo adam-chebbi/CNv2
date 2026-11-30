@@ -59,7 +59,6 @@ export const MENU_SECTIONS: MenuSection[] = [
         subItems: [
           { id: 'sales', label: 'Ventes', permission: 'sales:view' },
           { id: 'sales_manual_add', label: 'Ajoute Manuelle Ventes', permission: 'sales:create' },
-          { id: 'sales_import', label: 'Import Excel/CSV', permission: 'sales:create' },
           { id: 'sales_cash_check', label: 'Calcul du quotidien', permission: 'sales:cash_check' },
         ],
       },
@@ -74,7 +73,6 @@ export const MENU_SECTIONS: MenuSection[] = [
           { id: 'stock_losses', label: 'Pertes & ajustements', permission: 'stock:manage' },
           { id: 'stock_lots', label: 'Lots & péremptions', permission: 'stock:view' },
           { id: 'stock_units', label: 'Unités', permission: 'stock:manage' },
-          { id: 'stock_import', label: 'Import Excel/CSV', permission: 'stock:import' },
         ],
       },
       {
@@ -86,7 +84,6 @@ export const MENU_SECTIONS: MenuSection[] = [
           { id: 'prm_add_product', label: 'Ajout produits', permission: 'products:manage' },
           { id: 'prm_subrecipes', label: 'Sous-recettes', permission: 'products:manage' },
           { id: 'prm_catalog', label: 'Catalogue', permission: 'products:view' },
-          { id: 'prm_import', label: 'Import Excel/CSV', permission: 'products:import' },
         ],
       },
     ],
@@ -112,7 +109,6 @@ export const MENU_SECTIONS: MenuSection[] = [
           { id: 'purchases_suppliers', label: 'Listes des fournisseurs', permission: 'purchases:suppliers' },
           { id: 'purchases_invoices', label: 'Factures', permission: 'purchases:view' },
           { id: 'purchases_ocr', label: 'OCR des factures', permission: 'purchases:ocr' },
-          { id: 'purchases_import', label: 'Import Excel/CSV', permission: 'purchases:import' },
         ],
       },
     ],
@@ -149,6 +145,27 @@ export const MENU_SECTIONS: MenuSection[] = [
           { id: 'staff_employees', label: 'Employés', permission: 'hr:view' },
           { id: 'staff_schedule', label: 'Planning & Présence', permission: 'hr:view' },
           { id: 'staff_finance', label: 'Suivi financier', permission: 'hr:financial' },
+        ],
+      },
+    ],
+  },
+  {
+    heading: 'Réglages',
+    items: [
+      {
+        // One import page: pick what to import, then the same three steps (file → preview with
+        // errors → confirm). For history and the first set-up; the till records the day itself.
+        id: 'data_import',
+        label: 'Import de données',
+        icon: FileUp,
+        subItems: [
+          { id: 'import_sales', label: 'Ventes', permission: 'sales:create' },
+          { id: 'import_stock', label: 'Stock', permission: 'stock:import' },
+          { id: 'import_products', label: 'Produits', permission: 'products:import' },
+          { id: 'import_subrecipes', label: 'Sous-recettes', permission: 'products:import' },
+          { id: 'import_purchases', label: 'Achats', permission: 'purchases:import' },
+          { id: 'import_suppliers', label: 'Fournisseurs', permission: 'purchases:import' },
+          { id: 'import_invoices', label: 'Factures', permission: 'purchases:import' },
         ],
       },
     ],
@@ -198,6 +215,14 @@ export const SCREEN_META: Record<string, ScreenMeta> = {
   reports_mgmt: { icon: BarChart3, hint: 'Rapports et exports', tone: T.blue },
   staff_mgmt: { icon: Users, hint: 'Employés et planning', tone: T.violet },
   activity_log: { icon: History, hint: 'Qui a fait quoi', tone: T.gray },
+  data_import: { icon: FileUp, hint: 'Ventes, stock, produits, achats…', tone: T.gray },
+  import_sales: { icon: ShoppingBag, hint: 'Historique des ventes', tone: T.blue },
+  import_stock: { icon: Boxes, hint: 'Inventaire, ingrédients, mouvements', tone: T.amber },
+  import_products: { icon: Package, hint: 'Produits et prix', tone: T.violet },
+  import_subrecipes: { icon: ListTree, hint: 'Préparations de base', tone: T.amber },
+  import_purchases: { icon: ShoppingCart, hint: 'Commandes d’achat', tone: T.sky },
+  import_suppliers: { icon: Truck, hint: 'Carnet des fournisseurs', tone: T.blue },
+  import_invoices: { icon: FileText, hint: 'Factures fournisseurs', tone: T.amber },
 
   // Caisse & service
   pos_register: { icon: Banknote, hint: 'Encaisser, plan de salle, comptoir', tone: T.emerald },

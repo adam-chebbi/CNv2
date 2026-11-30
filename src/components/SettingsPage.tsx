@@ -1,4 +1,5 @@
 import { DecimalInput } from './ui/DecimalInput';
+import { CafeIdentitySection } from './CafeIdentitySection';
 import React, { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Save, Loader2, CheckCircle2, AlertCircle, RotateCcw } from 'lucide-react';
 import { AppSettings, APP_SETTING_FIELDS, DEFAULT_APP_SETTINGS } from '../data/settingsModel';
@@ -139,6 +140,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ settings, onSaveSett
           </button>
         </div>
       </div>
+
+      {/* Identité imprimée sur les tickets, additions et rapports Z. */}
+      <CafeIdentitySection />
 
       {/* Contenu du site public (cafenoir.tn) : coordonnées, horaires, réseaux sociaux, plan. */}
       <ShowcaseSettingsSection />

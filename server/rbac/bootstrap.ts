@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { db } from '../db/connection.js';
 import {
   PERMISSION_KEYS,
+  PRESET_ROLES,
+  RIGHT_PRESETS,
   SUPER_ADMIN_ROLE_NAME,
   COMPTE_SAISIE_ROLE_NAME,
   GERANT_ROLE_NAME,
@@ -131,6 +133,19 @@ const seedStaffProfiles = (): void => {
     const gerant = getRoleByName(GERANT_ROLE_NAME);
     if (gerant) PROFILE_STARTER_PERMISSIONS[GERANT_ROLE_NAME].forEach((key) => insertPermission.run(gerant.id, key));
     markDone(FLAG);
+  }
+
+  // The one-tap presets also exist as roles (Gérant complet, Caissier confirmé, Chef de rang): the
+  // base role's current rights plus the preset's. Created once; the Direction may edit them after.
+  if (!isDone('rbac_preset_roles')) {
+    PRESET_ROLES.forEach((r) => {
+      if (getRoleByName(r.name)) return;
+      const base = getRoleByName(r.base);
+      const baseKeys = base ? (db.prepare('SELECT permission_key AS k FROM role_permissions WHERE role_id = ?').all(base.id) as { k: string }[]).map((x) => x.k) : [];
+      const preset = RIGHT_PRESETS.find((p) => p.id === r.presetId)?.permissions ?? [];
+      createRole(r.name, r.description, false, [...new Set([...baseKeys, ...preset])].filter((k) => PERMISSION_KEYS.includes(k)));
+    });
+    markDone('rbac_preset_roles');
   }
 
   // One refund right: "Rembourser" (sales:refund) is folded into pos:correct. Whoever could refund

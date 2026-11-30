@@ -422,3 +422,50 @@ rolesRouter.put(
     res.json(updated);
   })
 );
+
+// One person = one HR employee record, and optionally one login (users.employee_id). A login
+// without an employee is linked to one that has no login yet, or gets its employee record created.
+rolesRouter.get(
+  '/users/link-candidates',
+  requirePermission(MANAGE_ROLES_PERMISSION),
+  asyncHandler((_req, res) => {
+    res.json(
+      db
+        .prepare("SELECT e.id, e.first_name || ' ' || e.last_name AS name, e.poste FROM employees e WHERE e.status = 'Actif' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id) ORDER BY e.first_name")
+        .all()
+    );
+  })
+);
+
+rolesRouter.post(
+  '/users/:id/employee',
+  requirePermission(MANAGE_ROLES_PERMISSION),
+  asyncHandler((req, res) => {
+    const body = z.union([z.object({ employeeId: z.string().min(1) }), z.object({ create: z.literal(true), poste: z.string().trim().max(60).optional() })]).parse(req.body);
+    const user = db.prepare('SELECT id, full_name, cin, phone, employee_id FROM users WHERE id = ?').get(req.params.id) as
+      | { id: string; full_name: string; cin: string; phone: string | null; employee_id: string | null }
+      | undefined;
+    if (!user) throw notFound('Utilisateur');
+    assertCanModifySuperAdminTarget(req.user!, user.id);
+    if (user.employee_id) throw new ApiError(409, 'Ce compte est déjà lié à un employé.');
+    let employeeId: string;
+    if ('employeeId' in body) {
+      const employee = db.prepare('SELECT id FROM employees WHERE id = ?').get(body.employeeId) as { id: string } | undefined;
+      if (!employee) throw notFound('Employé');
+      if (db.prepare('SELECT 1 FROM users WHERE employee_id = ?').get(employee.id)) throw new ApiError(409, 'Cet employé a déjà un compte de connexion.');
+      employeeId = employee.id;
+    } else {
+      const [first, ...rest] = user.full_name.trim().split(/\s+/);
+      employeeId = randomUUID();
+      const today = new Date().toISOString().slice(0, 10);
+      db.prepare(
+        `INSERT INTO employees (id, first_name, last_name, phone, photo_url, poste, entry_date, status, salary, cin_number, cin_issue_date, cin_document, created_at)
+         VALUES (?, ?, ?, ?, NULL, ?, ?, 'Actif', 0, ?, '', NULL, ?)`
+      ).run(employeeId, first || user.full_name, rest.join(' ') || '-', user.phone ?? '', body.poste || 'Équipe', today, user.cin, today);
+    }
+    db.prepare('UPDATE users SET employee_id = ? WHERE id = ?').run(employeeId, user.id);
+    recordActivity('Rôles & permissions', 'Modification', `Compte ${user.full_name} lié à sa fiche employé${'create' in body ? ' (créée)' : ''}.`, req.user!.fullName);
+    const [updated] = listUsersWithRole().filter((u) => u.id === user.id);
+    res.json(updated);
+  })
+);

@@ -237,6 +237,12 @@ insightsRouter.get('/insights/menu', requirePermission('insights:view'), asyncHa
 // --- Alerts -------------------------------------------------------------------------------------------
 
 insightsRouter.get('/insights/alerts', requirePermission('insights:view'), asyncHandler((_req, res) => {
+  res.json(computeInsightAlerts());
+}));
+
+// Stock forecast, repeated cancellations, cash gaps and large groups — also part of the one alert
+// feed (server/lib/alertFeed.ts) shown on the home page and kept in Notifications & Alertes.
+export const computeInsightAlerts = () => {
   const alerts: { level: 'high' | 'medium'; kind: string; title: string; detail: string }[] = [];
   const h = history();
   const need3 = ingredientNeeds(forecastArticles(h, h.today, 3));
@@ -258,7 +264,7 @@ insightsRouter.get('/insights/alerts', requirePermission('insights:view'), async
   (db.prepare("SELECT name, date, time, people FROM reservations WHERE date BETWEEN ? AND ? AND people >= 10 AND status IN ('pending', 'confirmed')").all(h.today, addDays(h.today, 2)) as { name: string; date: string; time: string; people: number }[]).forEach((r) =>
     alerts.push({ level: 'medium', kind: 'group', title: `Groupe de ${r.people} personnes`, detail: `${r.name}, le ${r.date} à ${r.time} : prévoir l’équipe et le stock.` })
   );
-  res.json(alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'high' ? -1 : 1)));
-}));
+  return alerts.sort((a, b) => (a.level === b.level ? 0 : a.level === 'high' ? -1 : 1));
+};
 
 const round = (v: number) => Math.round(v * 100) / 100;

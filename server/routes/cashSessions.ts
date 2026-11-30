@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
+import { recordAutoExpense } from '../lib/expenses.js';
+import { tunisClock } from '../../src/data/pricing.js';
 import { fromJson } from '../db/json.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
@@ -199,8 +201,12 @@ const movementSchema = z.object({
   amountMil: z.number().int().positive().max(100_000_000),
   reason: z.string().trim().min(1, 'Le motif est obligatoire.').max(120),
   comment: z.string().trim().max(500).optional(),
-  // Links a cash-out to an expense already recorded in Dépenses instead of creating a new one (§2.8).
+  // A cash-out is either money taken to / from the bank ('bank', no expense) or an expense paid
+  // from the drawer ('expense'): linked to an expense already in Dépenses, or the expense is created
+  // here in the chosen category. Never both, never neither: the expense report counts it once.
+  outKind: z.enum(['expense', 'bank']).default('expense'),
   expenseId: z.string().optional(),
+  categoryName: z.string().trim().min(2).max(60).optional(),
 });
 
 cashSessionsRouter.post('/cash-sessions/:id/movements', requirePermission('cash:movement'), (req, res) => {
@@ -209,11 +215,26 @@ cashSessionsRouter.post('/cash-sessions/:id/movements', requirePermission('cash:
   runIdempotent(req, res, `cash-movement:${req.params.id}`, () => {
     const session = getOpenSession(req.params.id);
     if (body.expenseId && !db.prepare('SELECT 1 FROM expenses WHERE id = ?').get(body.expenseId)) throw notFound('Dépense');
+    if (body.expenseId && db.prepare('SELECT 1 FROM cash_movements WHERE expense_id = ?').get(body.expenseId)) throw new ApiError(409, 'Cette dépense est déjà liée à une sortie de caisse.');
     const id = randomUUID();
+    let expenseId: string | null = body.type === 'out' && body.outKind === 'expense' ? body.expenseId ?? null : null;
+    if (body.type === 'out' && body.outKind === 'expense' && !expenseId) {
+      expenseId = recordAutoExpense({
+        title: body.reason,
+        amount: body.amountMil / 1000,
+        date: tunisClock(new Date()).date,
+        categoryName: body.categoryName ?? 'Achats divers',
+        paymentMethod: 'Espèces',
+        comment: `Payé avec l’argent de la caisse${body.comment ? ` — ${body.comment}` : ''}.`,
+        sourceType: 'cash_movement',
+        sourceId: id,
+        performedBy: user.fullName,
+      });
+    }
     db.prepare(
       `INSERT INTO cash_movements (id, session_id, type, amount_mil, reason, comment, expense_id, created_by_id, created_by, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, session.id, body.type, body.amountMil, body.reason, body.comment || null, body.expenseId ?? null, user.id, user.fullName, new Date().toISOString());
+    ).run(id, session.id, body.type, body.amountMil, body.reason, body.comment || null, expenseId, user.id, user.fullName, new Date().toISOString());
     recordActivity('Caisse', body.type === 'in' ? "Entrée d'espèces" : "Sortie d'espèces", `${formatDt(body.amountMil)} — ${body.reason}`, user.fullName, {
       userId: user.id,
       entityType: 'cash_movement',

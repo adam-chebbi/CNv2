@@ -85,7 +85,7 @@ const OrderComposer: React.FC<{ title: string; initial?: CartLineInput[]; withMe
   );
 };
 
-const CancelRequestModal: React.FC<{ target: { type: 'line' | 'order' | 'visit'; id: string; label: string }; onClose: () => void; onDone: () => void }> = ({ target, onClose, onDone }) => {
+export const CancelRequestModal: React.FC<{ target: { type: 'line' | 'order' | 'visit'; id: string; label: string }; onClose: () => void; onDone: () => void }> = ({ target, onClose, onDone }) => {
   const REASONS = ['Le client a changé d’avis', 'Erreur de saisie', 'Produit non conforme', 'Attente trop longue'];
   const [reason, setReason] = useState('');
   const [key] = useState(newIdempotencyKey);
@@ -220,13 +220,12 @@ export const PendingOrder: React.FC<{ order: Order; onChanged: () => void }> = (
   );
 };
 
-export const VisitPanel: React.FC<{ visitId: string; sessionId: string | null; onClose: () => void }> = ({ visitId, sessionId, onClose }) => {
+// The table's administration: covers, customer code, QR orders waiting, move / merge, release.
+// Ordering, serving, cancelling a line and paying happen in the one order screen (OrderScreen).
+export const VisitPanel: React.FC<{ visitId: string; sessionId: string | null; onClose: () => void; onOpenOrder?: (visitId: string) => void }> = ({ visitId, onClose, onOpenOrder }) => {
   const { hasPermission } = useAuth();
   const visit = useLoader(() => posApi.visit(visitId), [visitId]);
-  const [composing, setComposing] = useState(false);
-  const [paying, setPaying] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{ type: 'line' | 'order' | 'visit'; id: string; label: string } | null>(null);
-  const [orderKey, setOrderKey] = useState(newIdempotencyKey);
   const [covers, setCovers] = useState('');
   const [transferring, setTransferring] = useState(false);
   const { busy, error, setError, run } = useAction();
@@ -274,69 +273,20 @@ export const VisitPanel: React.FC<{ visitId: string; sessionId: string | null; o
 
       <QrPendingBanner orders={v.pendingOrders} onChanged={() => void visit.reload()} />
 
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold">Commandes validées</p>
-          {!closed && hasPermission('orders:take') && (
-            <Btn size="sm" variant="primary" onClick={() => setComposing(true)}>
-              <Plus size={14} /> Commande
-            </Btn>
-          )}
-        </div>
-        {validated.length === 0 ? (
-          <p className="text-sm text-gray-400">Aucune commande.</p>
-        ) : (
-          validated.map((o) => (
-            <div key={o.id} className="rounded-xl border border-gray-100 p-3">
-              <div className="flex flex-wrap items-center gap-2 mb-1">
-                <p className="text-xs text-gray-500 flex-1">
-                  N°{o.number} · {time(o.createdAt)} · {o.channel === 'qr' ? 'QR' : o.createdBy}
-                  {o.urgent && <span className="ml-1"><Badge tone="red">Urgent</Badge></span>}
-                </p>
-                {!closed && hasPermission('orders:take') && o.lines.some((l) => l.status === 'active' && l.fireStatus === 'hold') && (
-                  <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await posApi.fireOrder(o.id); await visit.reload(); })}>Envoyer la suite</Btn>
-                )}
-                {!closed && hasPermission('orders:take') && o.lines.some((l) => l.status === 'active' && ['to_prepare', 'in_progress'].includes(l.prepStatus)) && (
-                  <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { await posApi.setOrderPriority(o.id, !o.urgent); await visit.reload(); })}>{o.urgent ? 'Retirer « urgent »' : 'Urgent'}</Btn>
-                )}
-              </div>
-              <ul className="text-sm space-y-1">
-                {o.lines.map((l) => (
-                  <li key={l.id} className="flex items-center gap-2">
-                    <span className={l.status !== 'active' ? 'line-through text-gray-400 flex-1' : 'flex-1'}>
-                      {l.quantity} × {l.displayName}
-                      {l.instruction && <em className="text-gray-500"> — {l.instruction}</em>}
-                    </span>
-                    {l.status === 'active' && (l.fireStatus === 'hold' ? <Badge tone="violet">Suite — pas encore envoyé</Badge> : <Badge tone={PREP_TONES[l.prepStatus]}>{PREP_LABELS[l.prepStatus]}</Badge>)}
-                    <Money mil={l.totalMil} className="w-20 text-right" />
-                    {l.status === 'active' && l.prepStatus === 'ready' && hasPermission('prep:update') && (
-                      <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.prepLine(l.id, 'served'); await visit.reload(); })}>Servie</Btn>
-                    )}
-                    {l.status === 'active' && openSale && hasPermission('cancel:request') && (
-                      <Btn size="sm" variant="ghost" onClick={() => setCancelTarget({ type: 'line', id: l.id, label: `${l.quantity} × ${l.displayName}` })}>
-                        Annuler
-                      </Btn>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))
-        )}
-      </div>
-
       {openSale && (
         <div className="rounded-xl bg-gray-50 p-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-sm">
-            <p className="font-bold text-base">Addition : <Money mil={openSale.totalMil} /></p>
-            {openSale.paidMil > 0 && <p>Réglé : <Money mil={openSale.paidMil} /> · reste <Money mil={openSale.dueMil} /></p>}
-          </div>
-          {hasPermission('pos:collect') && openSale.totalMil > 0 && (
-            <Btn variant="primary" onClick={() => setPaying(openSale.id)}>
-              Encaisser
-            </Btn>
+          <p className="text-sm">
+            <span className="font-bold text-base">Addition : <Money mil={openSale.totalMil} /></span>
+            {openSale.paidMil > 0 && <span className="block">Réglé : <Money mil={openSale.paidMil} /> · reste <Money mil={openSale.dueMil} /></span>}
+            <span className="block text-xs text-gray-500">{validated.length} envoi(s)</span>
+          </p>
+          {onOpenOrder && !closed && (
+            <Btn variant="primary" onClick={() => onOpenOrder(v.id)}>Ouvrir la commande</Btn>
           )}
         </div>
+      )}
+      {!openSale && onOpenOrder && !closed && (
+        <Btn variant="primary" onClick={() => onOpenOrder(v.id)}>Prendre la commande</Btn>
       )}
 
       {!closed && (
@@ -359,18 +309,6 @@ export const VisitPanel: React.FC<{ visitId: string; sessionId: string | null; o
         </div>
       )}
 
-      {composing && (
-        <OrderComposer
-          title={`Commande — ${v.table.name}`}
-          withTiming
-          onCancel={() => setComposing(false)}
-          onSubmit={async (lines, _message, urgent) => {
-            visit.setData(await posApi.staffOrder(v.id, lines, orderKey, urgent));
-            setOrderKey(newIdempotencyKey());
-            setComposing(false);
-          }}
-        />
-      )}
       {transferring && (
         <TableTransferModal
           visit={v}
@@ -387,16 +325,6 @@ export const VisitPanel: React.FC<{ visitId: string; sessionId: string | null; o
           onClose={() => setCancelTarget(null)}
           onDone={() => {
             setCancelTarget(null);
-            void visit.reload();
-          }}
-        />
-      )}
-      {paying && openSale && (
-        <PaymentPanel
-          sale={openSale}
-          sessionId={sessionId}
-          onClose={() => {
-            setPaying(null);
             void visit.reload();
           }}
         />

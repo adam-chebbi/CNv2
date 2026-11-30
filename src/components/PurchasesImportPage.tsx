@@ -21,6 +21,8 @@ interface PurchasesImportPageProps {
   onSaveSuppliers: (suppliers: Supplier[]) => void;
   onSaveInvoices: (invoices: SupplierInvoice[]) => void;
   isDarkMode?: boolean;
+  /** Opened from « Import de données » on one type. */
+  initialType?: ImportType;
 }
 
 const CARDS: { id: ImportType; icon: React.ComponentType<{ size?: number; className?: string }>; title: string; description: string; accent: string }[] = [
@@ -48,6 +50,7 @@ const CARDS: { id: ImportType; icon: React.ComponentType<{ size?: number; classN
 ];
 
 export const PurchasesImportPage: React.FC<PurchasesImportPageProps> = ({
+  initialType,
   suppliers,
   products,
   orders,
@@ -60,7 +63,7 @@ export const PurchasesImportPage: React.FC<PurchasesImportPageProps> = ({
   onSaveSuppliers,
   onSaveInvoices,
 }) => {
-  const [type, setType] = useState<ImportType | null>(null);
+  const [type, setType] = useState<ImportType | null>(initialType ?? null);
 
   if (type === 'orders') {
     return (

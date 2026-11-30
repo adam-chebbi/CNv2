@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { HomePilotage } from './HomePilotage';
 import { ChevronRight, Lock, Search, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { POS_ADMIN_HUBS, POS_HUBS } from '../pos/PosModule';
@@ -133,6 +134,7 @@ export const HomeLauncher: React.FC<{ go: Go }> = ({ go }) => {
         </section>
       ) : (
         <>
+          <HomePilotage />
           {shortcuts.length > 0 && (
             <section className="space-y-2">
               <h2 className="text-sm font-bold text-gray-500 px-1">Raccourcis</h2>

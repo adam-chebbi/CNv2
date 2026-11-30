@@ -125,6 +125,18 @@ export const BUSINESS_RULES: RuleDef[] = [
     impact: 'La session apparaît dans « Actions à traiter » de la direction et de la caisse.',
   },
   {
+    key: 'manual_discount_max_percent',
+    module: 'Caisse',
+    label: 'Plafond d’une remise manuelle',
+    description: 'Remise maximale qu’un caissier peut accorder sur un ticket, en % du ticket (la direction n’est pas limitée). Un ticket entièrement gratuit passe par « Tout offrir ».',
+    type: 'number',
+    default: 20,
+    min: 0,
+    max: 99,
+    unit: '%',
+    impact: 'Au-delà, la remise est refusée à la caisse.',
+  },
+  {
     key: 'offer_daily_limit',
     module: 'Caisse',
     label: 'Plafond « offert » par personne et par jour',

@@ -3,9 +3,10 @@ import { Settings2, Check } from 'lucide-react';
 import type { PosSettings } from '../data/posSettings';
 import { posApi } from './api';
 import { DisplayLinks } from './DisplayLinks';
-import { Btn, Card, ErrorNote, Field, inputCls, Loading, PageHeader, useAction, useLoader } from './ui';
+import { Btn, Card, ErrorNote, Field, inputCls, Loading, openPosScreen, PageHeader, useAction, useLoader } from './ui';
 
-// Paramètres de la caisse et du service (cahier des charges §17.1, §20.3).
+// Paramètres de la caisse et du service (cahier des charges §17.1, §20.3): the café's set-up only.
+// Every limit and delay is a rule (Règles); the café identity is in the general Paramètres.
 
 export const PosSettingsPage: React.FC = () => {
   const loaded = useLoader(() => posApi.settings(), []);
@@ -28,11 +29,14 @@ export const PosSettingsPage: React.FC = () => {
         actions={<Btn variant="primary" busy={busy} onClick={() => run(async () => { setS(await posApi.saveSettings(s)); setSaved(true); })}>{saved ? <><Check size={14} /> Enregistré</> : 'Enregistrer'}</Btn>}
       />
       <ErrorNote message={error} />
+      <p className="text-sm text-gray-600 rounded-2xl bg-gray-50 border border-gray-100 p-3">
+        Plafonds et délais (remise, offert, ardoise, alertes, QR) : dans{' '}
+        <button type="button" className="font-semibold text-emerald-700 hover:underline" onClick={() => openPosScreen('pos_rules')}>Règles</button>, avec l’historique et le motif de chaque changement.
+        Identité du café imprimée sur les tickets : dans{' '}
+        <button type="button" className="font-semibold text-emerald-700 hover:underline" onClick={() => window.dispatchEvent(new CustomEvent('cn:open', { detail: { tab: 'settings' } }))}>Paramètres</button>.
+      </p>
       <Card title="Caisse">
         <div className="grid sm:grid-cols-2 gap-3">
-          <Field label="Plafond d'une remise manuelle (% du ticket)">
-            <input className={inputCls} inputMode="numeric" value={s.manualDiscountMaxPercent} onChange={(e) => set({ manualDiscountMaxPercent: Math.min(100, Number(e.target.value.replace(/\D/g, '')) || 0) })} />
-          </Field>
           <Field label="Déconnexion automatique après inactivité (minutes, 0 = jamais)" hint="Recommandé sur les postes partagés (caisse, tablettes).">
             <input className={inputCls} inputMode="numeric" value={s.idleLogoutMinutes} onChange={(e) => set({ idleLogoutMinutes: Math.min(720, Number(e.target.value.replace(/\D/g, '')) || 0) })} />
           </Field>
@@ -42,19 +46,6 @@ export const PosSettingsPage: React.FC = () => {
               <option>Dépôt</option>
             </select>
           </Field>
-        </div>
-      </Card>
-      <Card title="Identité du café (imprimée sur les tickets)">
-        <p className="text-xs text-gray-500">En-tête et pied des tickets, additions et parts. Aucun mot de passe Wi-Fi n’est imprimé.</p>
-        <div className="grid sm:grid-cols-2 gap-3">
-          <Field label="Nom"><input className={inputCls} value={s.legalName} maxLength={80} onChange={(e) => set({ legalName: e.target.value })} /></Field>
-          <Field label="Adresse"><input className={inputCls} value={s.address} maxLength={160} onChange={(e) => set({ address: e.target.value })} placeholder="Rue…, Menzah 9, 1013 Tunis" /></Field>
-          <Field label="Téléphone"><input className={inputCls} value={s.phone} inputMode="tel" onChange={(e) => set({ phone: e.target.value })} placeholder="+216 71 000 000" /></Field>
-          <Field label="Site web"><input className={inputCls} value={s.website} maxLength={80} onChange={(e) => set({ website: e.target.value.trim() })} placeholder="cafenoir.tn" /></Field>
-          <Field label="Matricule fiscal"><input className={inputCls} value={s.taxId} maxLength={40} onChange={(e) => set({ taxId: e.target.value })} /></Field>
-          <Field label="Registre de commerce"><input className={inputCls} value={s.tradeRegister} maxLength={40} onChange={(e) => set({ tradeRegister: e.target.value })} /></Field>
-          <Field label="Message de remerciement"><input className={inputCls} value={s.receiptThanks} maxLength={80} onChange={(e) => set({ receiptThanks: e.target.value })} /></Field>
-          <Field label="Horaires (bas du ticket)"><input className={inputCls} value={s.openingHoursText} maxLength={120} onChange={(e) => set({ openingHoursText: e.target.value })} placeholder="Tous les jours 7 h – 23 h" /></Field>
         </div>
       </Card>
       <Card title="Comportement de la caisse">

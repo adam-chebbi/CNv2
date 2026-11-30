@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, AppWindow, Armchair, Box, BrickWall, Columns3, Copy, DoorOpen, Footprints, Frame, History, Image as ImageIcon, Library, PenTool, Redo2, RotateCw, Save, SquareDashed, Sprout, Store, Trash2, Undo2, Upload, Wine } from 'lucide-react';
+import { AlertTriangle, AppWindow, Armchair, Plus, Pencil, Box, BrickWall, Columns3, Copy, DoorOpen, Footprints, Frame, History, Image as ImageIcon, Library, PenTool, Redo2, RotateCw, Save, SquareDashed, Sprout, Store, Trash2, Undo2, Upload, Wine } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { CDN_MODELS, clamp, DEFAULT_GEOMETRY, ELEMENT_DEFAULTS, ELEMENT_KINDS, fitArea, layoutWarnings, MATERIALS, type AreaGeometry, type ElementKind, type FloorElement, type PlanTable } from '../data/floorScene';
 import { usePosEvents } from '../hooks/usePosEvents';
@@ -8,6 +8,7 @@ import { FloorCanvas2D, type Selection } from './floor/FloorCanvas2D';
 import { materialOptions, modelUrl, resolveMaterial, useImageSize } from './floor/materials';
 import { dragProps, isImageFile, isModelFile, type DropData } from './floor/drop';
 import { Badge, Btn, Card, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, PageHeader, useAction, useLoader } from './ui';
+import { TableForm } from './FloorEditorPage';
 
 // Concepteur du plan de salle (amélioration 01): a CMS for the café architecture — dimensions,
 // floor and wall materials, the architect's plan as a calibrated background, walls, doors, bar,
@@ -46,6 +47,9 @@ export const FloorDesignerPage: React.FC = () => {
   const [selection, setSelection] = useState<Selection>(null);
   const [view, setView] = useState<'2d' | '3d'>('2d');
   const [tab, setTab] = useState<'plan' | 'versions' | 'library'>(canEdit ? 'plan' : 'library');
+  // The designer is the only place that creates, moves and resizes tables (and creates the spaces).
+  const [tableForm, setTableForm] = useState<'new' | string | null>(null);
+  const [newArea, setNewArea] = useState('');
   const { busy, error, setError, run } = useAction();
   const lib = assets.data ?? [];
   usePosEvents(['floor.changed'], () => {
@@ -307,25 +311,46 @@ export const FloorDesignerPage: React.FC = () => {
       {tab === 'library' && <LibraryPanel assets={lib} thumbs={thumbs} canManage={canLibrary} onChanged={() => void assets.reload()} />}
       {tab === 'versions' && canEdit && <VersionsPanel dirty={dirty} />}
 
+      {tableForm && areaId && (
+        <TableForm
+          areaId={areaId}
+          table={tableForm === 'new' ? undefined : floor.data?.tables.find((t) => t.id === tableForm)}
+          at={draft ? { x: Math.round(draft.geometry.widthCm / 2 - 40), y: Math.round(draft.geometry.depthCm / 2 - 40) } : undefined}
+          onClose={() => setTableForm(null)}
+          onSaved={() => {
+            setTableForm(null);
+            setSelection(null);
+            void floor.reload();
+          }}
+        />
+      )}
       {tab === 'plan' && canEdit && (
         <>
-          {areas.length === 0 ? (
-            <Card>
-              <Empty>Créez d’abord un espace (salle, terrasse…) dans « Plan de salle & QR codes ».</Empty>
-            </Card>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
               {areas.map((a) => (
                 <button key={a.id} onClick={() => switchArea(a.id)} className={cx('px-4 min-h-[40px] rounded-full text-sm font-semibold border', a.id === areaId ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200 bg-white')}>
                   {a.name}
                 </button>
               ))}
+              <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await posApi.createArea(newArea.trim()); setNewArea(''); await floor.reload(); switchArea(r.id); }); }}>
+                <input className={cx(inputCls, 'w-36 min-h-[40px] py-1')} placeholder="Nouvel espace" aria-label="Nom du nouvel espace" value={newArea} onChange={(e) => setNewArea(e.target.value)} />
+                <Btn size="sm" type="submit" disabled={!newArea.trim()} aria-label="Ajouter l’espace" title="Ajouter l’espace"><Plus size={14} /></Btn>
+              </form>
+              {areaId && (
+                <Btn size="sm" disabled={dirty} title={dirty ? 'Enregistrez d’abord le plan' : 'Ajouter une table au centre du plan'} onClick={() => setTableForm('new')}>
+                  <Plus size={14} /> Table
+                </Btn>
+              )}
               <span className="flex-1" />
               {dirty && <Badge tone="amber">Modifications non enregistrées</Badge>}
               <Btn variant="primary" busy={busy} disabled={!dirty} onClick={() => save()}>
                 <Save size={15} /> Enregistrer
               </Btn>
-            </div>
+          </div>
+          {areas.length === 0 && (
+            <Card>
+              <Empty>Créez d’abord un espace (salle, terrasse…) ci-dessus.</Empty>
+            </Card>
           )}
           {draft && (
             <div className="grid xl:grid-cols-[1fr_320px] gap-4 items-start">
@@ -389,7 +414,7 @@ export const FloorDesignerPage: React.FC = () => {
                 {selectedElement ? (
                   <ElementPanel el={selectedElement} assets={lib} onChange={(p) => setElement(selectedElement.id, p)} onRotate={rotateSelected} onDuplicate={duplicateSelected} onRemove={removeSelected} />
                 ) : selectedTable ? (
-                  <TablePanel t={selectedTable} assets={lib} onChange={(p) => setTable(selectedTable.id, p)} onRotate={rotateSelected} />
+                  <TablePanel t={selectedTable} assets={lib} onChange={(p) => setTable(selectedTable.id, p)} onRotate={rotateSelected} onIdentity={dirty ? undefined : () => setTableForm(selectedTable.id)} />
                 ) : (
                   <AreaPanel geometry={draft.geometry} assets={lib} onChange={(g) => update((d) => ({ ...d, geometry: { ...d.geometry, ...g } }))} onUploaded={() => void assets.reload()} />
                 )}
@@ -543,9 +568,12 @@ const ElementPanel: React.FC<{ el: FloorElement; assets: FloorAsset[]; onChange:
   );
 };
 
-const TablePanel: React.FC<{ t: DraftTable; assets: FloorAsset[]; onChange: (p: Partial<DraftTable>) => void; onRotate: (deg: number) => void }> = ({ t, assets, onChange, onRotate }) => (
+const TablePanel: React.FC<{ t: DraftTable; assets: FloorAsset[]; onChange: (p: Partial<DraftTable>) => void; onRotate: (deg: number) => void; onIdentity?: () => void }> = ({ t, assets, onChange, onRotate, onIdentity }) => (
   <Card title={`Table ${t.name}`}>
-    <p className="text-xs text-gray-500">Nom, capacité et QR code se modifient dans « Plan de salle & QR codes ».</p>
+    <Btn size="sm" disabled={!onIdentity} title={onIdentity ? undefined : 'Enregistrez d’abord le plan'} onClick={onIdentity}>
+      <Pencil size={14} /> Nom, places, retirer
+    </Btn>
+    <p className="text-xs text-gray-500">Les QR codes s’impriment dans « Carrés & QR codes ».</p>
     <Field label="Forme">
       <select className={inputCls} value={t.shape} onChange={(e) => onChange({ shape: e.target.value as DraftTable['shape'] })}>
         <option value="round">Ronde</option>

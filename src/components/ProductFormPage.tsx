@@ -1,4 +1,5 @@
 import { DecimalInput } from './ui/DecimalInput';
+import { ExtraIncompatibilitiesPanel, ProductAllergensPanel, ProductServicePanel } from '../pos/productService';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWorkGuard } from '../hooks/useUnsavedWorkGuard';
 import {
@@ -60,6 +61,13 @@ interface ProductFormPageProps {
 }
 
 type Step = 'form' | 'preview' | 'success';
+type SheetTab = 'recette' | 'vente' | 'service' | 'allergenes';
+const SHEET_TABS: { id: SheetTab; label: string }[] = [
+  { id: 'recette', label: 'Recette & coût' },
+  { id: 'vente', label: 'Vente' },
+  { id: 'service', label: 'Disponibilité & préparation' },
+  { id: 'allergenes', label: 'Allergènes' },
+];
 
 const inputBaseClass =
   'w-full px-3.5 py-2 text-xs rounded-xl border bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 transition';
@@ -94,6 +102,9 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
     editingArticle ? createDraftFromArticle(editingArticle, categories, subCategories) : createEmptyDraftProduct()
   );
   const [step, setStep] = useState<Step>('form');
+  // One product sheet: general information on top, then Recette & coût / Vente / Disponibilité &
+  // préparation / Allergènes. The two service tabs save on their own (they need the product to exist).
+  const [sheetTab, setSheetTab] = useState<SheetTab>('recette');
   const [hasAttemptedVerify, setHasAttemptedVerify] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -303,7 +314,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
             </span>
           </h1>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Informations générales, fiche technique, variantes, extras et marges.
+            Une seule fiche : recette et coût, vente (prix, tailles, suppléments), disponibilité et préparation, allergènes.
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -627,8 +638,34 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
             </div>
           </div>
 
+          <nav className="flex gap-1 p-1 rounded-2xl bg-gray-100 overflow-x-auto" aria-label="Fiche produit">
+            {SHEET_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSheetTab(t.id)}
+                aria-current={sheetTab === t.id ? 'page' : undefined}
+                className={`shrink-0 px-4 min-h-[42px] rounded-xl text-sm font-semibold transition ${sheetTab === t.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+
+          {(sheetTab === 'service' || sheetTab === 'allergenes') && (
+            <div className={cardClass}>
+              {!editingArticle ? (
+                <p className="text-xs text-gray-500">Enregistrez d’abord le produit : la disponibilité, la préparation et les allergènes se règlent ensuite ici.</p>
+              ) : sheetTab === 'service' ? (
+                <ProductServicePanel articleId={editingArticle.id} />
+              ) : (
+                <ProductAllergensPanel articleId={editingArticle.id} />
+              )}
+            </div>
+          )}
+
           {/* Fiche technique */}
-          <div className={cardClass}>
+          <div className={`${cardClass} ${sheetTab === 'recette' ? '' : 'hidden'}`}>
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                 <Beaker size={16} className="text-emerald-500" /> Fiche technique
@@ -716,7 +753,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
           </div>
 
           {/* Variantes */}
-          <div className={cardClass}>
+          <div className={`${cardClass} ${sheetTab === 'vente' ? '' : 'hidden'}`}>
             <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <Layers size={16} className="text-emerald-500" /> Variantes
             </h2>
@@ -743,7 +780,7 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
           </div>
 
           {/* Extras */}
-          <div className={cardClass}>
+          <div className={`${cardClass} ${sheetTab === 'vente' ? '' : 'hidden'}`}>
             <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <Sparkles size={16} className="text-emerald-500" /> Extras / suppléments
             </h2>
@@ -813,8 +850,15 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
             )}
           </div>
 
+          {sheetTab === 'vente' && (
+            <div className={cardClass}>
+              <h2 className="text-sm font-bold text-gray-900 dark:text-white">Suppléments incompatibles</h2>
+              <ExtraIncompatibilitiesPanel />
+            </div>
+          )}
+
           {/* Live margin preview */}
-          <div className={cardClass}>
+          <div className={`${cardClass} ${sheetTab === 'recette' || sheetTab === 'vente' ? '' : 'hidden'}`}>
             <h2 className="text-sm font-bold text-gray-900 dark:text-white">Aperçu des marges</h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div><span className="text-gray-400 font-semibold block mb-0.5">Prix HT</span><span className="font-bold text-gray-900 dark:text-white">{(priceHT).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT</span></div>

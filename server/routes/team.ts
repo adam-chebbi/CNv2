@@ -8,6 +8,7 @@ import { recordActivity } from '../lib/activity.js';
 import { hasPermission } from '../lib/posAccess.js';
 import { allowedActions, buildShifts, CLOCK_LABELS, stateAfter, tunisDate, type ClockAction, type ClockEvent } from '../../src/data/timeclock.js';
 import { tunisClock } from '../../src/data/pricing.js';
+import { recordArrivalPresence } from '../lib/presence.js';
 
 // Équipe, pointage et historique des serveurs (cahier des charges §13).
 
@@ -94,6 +95,8 @@ teamRouter.post('/timeclock', requirePermission('timeclock:self'), asyncHandler(
         now
       );
       recordActivity('Pointage', CLOCK_LABELS[action], incoherent ? `${CLOCK_LABELS[action]} (hors séquence)` : CLOCK_LABELS[action], user.fullName, { userId: user.id });
+      // The arrival is the HR presence of the day (Planning & Présence).
+      if (action === 'in') recordArrivalPresence(user.id, now, user.fullName);
     })();
   }
   const state = stateAfter(lastAction(user.id));
@@ -183,6 +186,7 @@ teamRouter.post('/timeclock/events', requirePermission('timeclock:correct'), asy
     db.prepare("INSERT INTO timeclock_events (id, user_id, user_name, action, occurred_at, source, created_at) VALUES (?, ?, ?, ?, ?, 'manual', ?)").run(id, employee.id, employee.full_name, body.action, at, now);
     db.prepare("INSERT INTO timeclock_corrections (id, event_id, kind, after_at, reason, created_by_id, created_by, created_at) VALUES (?, ?, 'add', ?, ?, ?, ?, ?)").run(randomUUID(), id, at, body.reason, user.id, user.fullName, now);
     recordActivity('Pointage', 'Ajout', `${employee.full_name} — ${CLOCK_LABELS[body.action]} ${tunisDate(at)} — ${body.reason}`, user.fullName, { userId: user.id, entityType: 'timeclock_event', entityId: id, after: body });
+    if (body.action === 'in') recordArrivalPresence(employee.id, at, user.fullName);
   })();
   res.status(201).json({ id });
 }));
@@ -255,4 +259,19 @@ teamRouter.get('/stats/waiters', requirePermission('stats:team'), asyncHandler((
 
 teamRouter.get('/team/members', requireAnyPermission('timeclock:correct', 'timeclock:team'), asyncHandler((_req, res) => {
   res.json((db.prepare('SELECT id, full_name AS name FROM users WHERE is_active = 1 ORDER BY full_name').all() as { id: string; name: string }[]));
+}));
+
+// Planning & Présence: the real clock-ins of each HR employee (through their login), next to the
+// planned schedule.
+teamRouter.get('/team/presence', requireAnyPermission('hr:view', 'hr:manage', 'timeclock:team'), asyncHandler((req, res) => {
+  const q = defaultRange(z.object({ from: date.optional(), to: date.optional() }).parse(req.query));
+  const linked = db.prepare('SELECT id, employee_id FROM users WHERE employee_id IS NOT NULL').all() as { id: string; employee_id: string }[];
+  const rows = activeEvents(null, q.from, q.to);
+  const out: { employeeId: string; date: string; start: string | null; end: string | null; workedMinutes: number | null }[] = [];
+  linked.forEach((u) => {
+    shiftsFor(rows.filter((r) => r.user_id === u.id), q.from, q.to).forEach((s) =>
+      out.push({ employeeId: u.employee_id, date: s.date, start: s.start, end: s.end, workedMinutes: s.workedMinutes })
+    );
+  });
+  res.json({ ...q, presence: out });
 }));

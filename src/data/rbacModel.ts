@@ -333,6 +333,14 @@ export const RIGHT_PRESETS: { id: string; label: string; description: string; pe
   },
 ];
 
+// The presets are also offered as roles: the Direction picks "Gérant" or "Gérant complet" for a
+// person, and keeps per-person rights for true exceptions. Each role = its base role + the preset.
+export const PRESET_ROLES: { name: string; base: string; presetId: string; description: string }[] = [
+  { name: 'Gérant complet', base: GERANT_ROLE_NAME, presetId: 'gerant_complet', description: 'Gérant avec toute la marche quotidienne : caisse et clôture, remises et offerts, ardoises, avoirs, livraisons et pertes, planning, rapports.' },
+  { name: 'Caissier confirmé', base: CAISSE_ROLE_NAME, presetId: 'caisse_confirmee', description: 'Caisse, plus remises, offerts, ardoises et demandes de remboursement.' },
+  { name: 'Chef de rang', base: SERVEUR_ROLE_NAME, presetId: 'chef_de_rang', description: 'Serveur, plus validation des commandes QR, carrés, relève et décisions d’annulation.' },
+];
+
 export const PROFILE_DESCRIPTIONS: Record<string, string> = {
   [DIRECTION_ROLE_NAME]: 'Direction de Café Noir : administration complète (caisse, paramètres, utilisateurs, salle, clients, équipe, stocks, rapports).',
   [CAISSE_ROLE_NAME]: 'Caisse : ventes, additions, règlements, mouvements et sessions de caisse.',

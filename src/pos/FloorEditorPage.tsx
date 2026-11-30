@@ -1,15 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import QRCode from 'qrcode';
-import { CheckCircle2, LayoutDashboard, Plus, Printer, RefreshCw, Save, Trash2 } from 'lucide-react';
+import { CheckCircle2, LayoutDashboard, PenTool, Plus, Printer, RefreshCw, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { posApi, type FloorState, type FloorTable, type TableInput } from './api';
-import { Badge, Btn, Card, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, Modal, PageHeader, useAction, useLoader } from './ui';
+import { Badge, Btn, Card, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, Modal, openPosScreen, PageHeader, useAction, useLoader } from './ui';
 
-// Plan de salle 2D, carrés et affectations, QR codes (cahier des charges §6.1, §6.4, §17.3).
-// A functional plan — not an architectural drawing: drag tables, set shape and capacity.
+// Carrés & QR codes, and the table identity form used by the designer (cahier des charges §6.4, §17.3).
+// Tables are created, moved and resized in the designer only (FloorDesignerPage).
 
-const GRID = 10;
-const snap = (v: number) => Math.max(0, Math.round(v / GRID) * GRID);
 
 const qrUrl = (base: string, token: string) => `${base.replace(/\/$/, '')}/t/${token}`;
 
@@ -37,9 +35,11 @@ const printQrSheet = async (tables: FloorTable[], base: string) => {
   w.onload = () => w.print();
 };
 
-const TableForm: React.FC<{ areaId: string; table?: FloorTable; onClose: () => void; onSaved: () => void }> = ({ areaId, table, onClose, onSaved }) => {
+// Name, places and shape of a table. Used by the designer (the only place that creates, moves and
+// resizes tables); position and size are then set on the plan.
+export const TableForm: React.FC<{ areaId: string; table?: FloorTable; at?: { x: number; y: number }; onClose: () => void; onSaved: () => void }> = ({ areaId, table, at, onClose, onSaved }) => {
   const [form, setForm] = useState<TableInput>(
-    table ?? { areaId, name: '', shape: 'square', capacity: 2, x: 20, y: 20, width: 80, height: 80, rotation: 0 }
+    table ?? { areaId, name: '', shape: 'square', capacity: 2, x: at?.x ?? 20, y: at?.y ?? 20, width: 80, height: 80, rotation: 0 }
   );
   const { busy, error, run } = useAction();
   return (
@@ -81,16 +81,8 @@ const TableForm: React.FC<{ areaId: string; table?: FloorTable; onClose: () => v
             <option value="rect">Rectangulaire</option>
           </select>
         </Field>
-        <Field label="Rotation (°)">
-          <input className={inputCls} inputMode="numeric" value={form.rotation} onChange={(e) => setForm({ ...form, rotation: Math.min(359, Number(e.target.value.replace(/\D/g, '')) || 0) })} />
-        </Field>
-        <Field label="Largeur">
-          <input className={inputCls} inputMode="numeric" value={form.width} onChange={(e) => setForm({ ...form, width: Math.max(30, Number(e.target.value.replace(/\D/g, '')) || 30) })} />
-        </Field>
-        <Field label="Hauteur">
-          <input className={inputCls} inputMode="numeric" value={form.height} onChange={(e) => setForm({ ...form, height: Math.max(30, Number(e.target.value.replace(/\D/g, '')) || 30) })} />
-        </Field>
       </div>
+      <p className="text-xs text-gray-500">Position, taille et rotation se règlent ensuite sur le plan, à la souris ou au doigt.</p>
     </Modal>
   );
 };
@@ -188,135 +180,57 @@ const SectionsCard: React.FC<{ floor: FloorState; onChanged: () => void }> = ({ 
   );
 };
 
+// Carrés & QR codes: waiters' sections, then printing and renewing the tables' QR codes. Tables are
+// created, moved and resized in the designer only; the list below links to it.
 export const FloorEditorPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const floor = useLoader(() => posApi.floor(), []);
   const settings = useLoader(() => posApi.settings(), []);
-  const [areaId, setAreaId] = useState('');
-  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
-  const [editing, setEditing] = useState<FloorTable | 'new' | null>(null);
-  const [newArea, setNewArea] = useState('');
-  const drag = useRef<{ id: string; dx: number; dy: number } | null>(null);
-  const canvas = useRef<HTMLDivElement>(null);
   const { busy, error, setError, run } = useAction();
-
-  useEffect(() => {
-    if (!areaId && floor.data?.areas[0]) setAreaId(floor.data.areas[0].id);
-  }, [floor.data, areaId]);
 
   if (floor.loading) return <Loading />;
   const data = floor.data!;
-  const tables = data.tables.filter((t) => t.areaId === areaId).map((t) => ({ ...t, ...(positions[t.id] ?? {}) }));
-  const dirty = Object.keys(positions).length > 0;
   const base = settings.data?.publicAppUrl || window.location.origin;
-
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag.current || !canvas.current) return;
-    const rect = canvas.current.getBoundingClientRect();
-    const { id, dx, dy } = drag.current;
-    setPositions((p) => ({ ...p, [id]: { x: snap(e.clientX - rect.left - dx + canvas.current!.scrollLeft), y: snap(e.clientY - rect.top - dy + canvas.current!.scrollTop) } }));
-  };
-
-  const saveLayout = () =>
-    run(async () => {
-      await posApi.saveLayout(data.tables.filter((t) => positions[t.id]).map((t) => ({ id: t.id, x: positions[t.id].x, y: positions[t.id].y, width: t.width, height: t.height, rotation: t.rotation })));
-      setPositions({});
-      await floor.reload();
-    });
+  const areaName = (id: string) => data.areas.find((a) => a.id === id)?.name ?? '';
 
   return (
     <div className="space-y-4">
       <PageHeader
         icon={LayoutDashboard}
-        title="Plan de salle"
-        subtitle="Glissez les tables pour les placer ; cliquez pour modifier. Représentation fonctionnelle, pas un plan coté."
+        title="Carrés & QR codes"
+        subtitle="Affecter les serveurs aux carrés, puis imprimer ou renouveler les QR codes. Les tables se créent et se placent dans le concepteur."
         actions={
           <>
-            {dirty && <Btn variant="primary" busy={busy} onClick={saveLayout}><Save size={14} /> Enregistrer les positions</Btn>}
+            <Btn onClick={() => openPosScreen('pos_floor_designer')}><PenTool size={14} /> Ouvrir le concepteur</Btn>
             <Btn onClick={() => void printQrSheet(data.tables, base)} disabled={data.tables.length === 0}><Printer size={14} /> Imprimer les QR codes</Btn>
           </>
         }
       />
       <ErrorNote message={error ?? floor.error} onClose={() => setError(null)} />
-      <Card>
-        <div className="flex flex-wrap items-center gap-2">
-          {data.areas.map((a) => (
-            <button key={a.id} onClick={() => setAreaId(a.id)} className={cx('px-4 min-h-[40px] rounded-full text-sm font-semibold border', a.id === areaId ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200')}>
-              {a.name}
-            </button>
-          ))}
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await posApi.createArea(newArea.trim()); setNewArea(''); setAreaId(r.id); await floor.reload(); }); }}>
-            <input className={cx(inputCls, 'w-40 min-h-[40px] py-1')} placeholder="Nouvel espace" aria-label="Nom du nouvel espace" value={newArea} onChange={(e) => setNewArea(e.target.value)} />
-            <Btn size="sm" type="submit" disabled={!newArea.trim()} aria-label="Ajouter l’espace" title="Ajouter l’espace"><Plus size={14} /></Btn>
-          </form>
-          {areaId && <Btn size="sm" variant="primary" onClick={() => setEditing('new')}><Plus size={14} /> Table</Btn>}
-        </div>
-        {!areaId ? (
-          <Empty>Créez d'abord un espace (salle, terrasse…).</Empty>
-        ) : (
-          <div
-            ref={canvas}
-            className="relative overflow-auto rounded-xl border border-gray-200 bg-[length:10px_10px] bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] touch-none"
-            style={{ height: 480 }}
-            onPointerMove={onPointerMove}
-            onPointerUp={() => (drag.current = null)}
-            onPointerLeave={() => (drag.current = null)}
-          >
-            <div style={{ width: 1600, height: 1000 }} />
-            {tables.map((t) => (
-              <div
-                key={t.id}
-                role="button"
-                tabIndex={0}
-                onPointerDown={(e) => {
-                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                  drag.current = { id: t.id, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
-                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                }}
-                onDoubleClick={() => setEditing(t)}
-                onKeyDown={(e) => e.key === 'Enter' && setEditing(t)}
-                className={cx('absolute border-2 border-emerald-600 bg-white flex flex-col items-center justify-center text-xs font-bold cursor-move select-none shadow', t.shape === 'round' ? 'rounded-full' : 'rounded-lg', positions[t.id] && 'ring-2 ring-amber-400')}
-                style={{ left: t.x, top: t.y, width: t.width, height: t.height, transform: t.rotation ? `rotate(${t.rotation}deg)` : undefined }}
-              >
-                {t.name}
-                <span className="font-normal text-[10px]">{t.capacity} pl.</span>
-              </div>
-            ))}
-          </div>
-        )}
-        <p className="text-xs text-gray-500">Double-cliquez sur une table pour la modifier.</p>
-      </Card>
 
       {hasPermission('tables:assign') && <SectionsCard floor={data} onChanged={() => void floor.reload()} />}
 
-      <Card title="QR codes des tables">
+      <Card title="Tables et QR codes" actions={<Btn size="sm" variant="ghost" onClick={() => openPosScreen('pos_floor_designer')}><Plus size={14} /> Ajouter une table (concepteur)</Btn>}>
         <p className="text-xs text-gray-500">Chaque QR ouvre {base}/t/… Vérifiez chaque QR imprimé (scannez-le : le bon nom de table doit s'afficher) puis cochez-le.</p>
-        <ul className="divide-y divide-gray-100">
-          {data.tables.map((t) => (
-            <li key={t.id} className="py-2 flex flex-wrap items-center gap-2 text-sm">
-              <span className="w-16 font-semibold">{t.name}</span>
-              {t.qrCheckedAt ? <Badge tone="green"><CheckCircle2 size={12} /> Vérifié</Badge> : <Badge tone="amber">À vérifier</Badge>}
-              <span className="flex-1 text-xs text-gray-400 truncate">{t.qrToken && qrUrl(base, t.qrToken)}</span>
-              {!t.qrCheckedAt && <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.qrChecked(t.id); await floor.reload(); })}>Marquer vérifié</Btn>}
-              <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { if (window.confirm(`Remplacer le QR de ${t.name} ? L'ancien ne fonctionnera plus.`)) { await posApi.regenerateQr(t.id); await floor.reload(); } })}>
-                <RefreshCw size={13} /> Nouveau QR
-              </Btn>
-            </li>
-          ))}
-        </ul>
+        {data.tables.length === 0 ? <Empty>Aucune table : créez-les dans le concepteur.</Empty> : (
+          <ul className="divide-y divide-gray-100">
+            {data.tables.map((t) => (
+              <li key={t.id} className="py-2 flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-24 font-semibold">{t.name}<span className="block text-[11px] font-normal text-gray-400">{areaName(t.areaId)} · {t.capacity} pl.</span></span>
+                {t.qrCheckedAt ? <Badge tone="green"><CheckCircle2 size={12} /> Vérifié</Badge> : <Badge tone="amber">À vérifier</Badge>}
+                <span className="flex-1 text-xs text-gray-400 truncate">{t.qrToken && qrUrl(base, t.qrToken)}</span>
+                {!t.qrCheckedAt && <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.qrChecked(t.id); await floor.reload(); })}>Marquer vérifié</Btn>}
+                <Btn size="sm" variant="ghost" busy={busy} onClick={() => run(async () => { if (window.confirm(`Remplacer le QR de ${t.name} ? L'ancien ne fonctionnera plus.`)) { await posApi.regenerateQr(t.id); await floor.reload(); } })}>
+                  <RefreshCw size={13} /> Nouveau QR
+                </Btn>
+                <Btn size="sm" variant="ghost" onClick={() => openPosScreen('pos_floor_designer')} aria-label={`Modifier ${t.name} dans le concepteur`}>
+                  <PenTool size={13} /> Concepteur
+                </Btn>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
-
-      {editing && (
-        <TableForm
-          areaId={areaId}
-          table={editing === 'new' ? undefined : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void floor.reload();
-          }}
-        />
-      )}
     </div>
   );
 };

@@ -21,6 +21,8 @@ interface ProductsImportPageProps {
   onImportProducts: (articles: CatalogArticle[]) => void;
   onImportSubRecipes: (subRecipes: Omit<SubRecipe, 'id' | 'createdAt'>[]) => void;
   isDarkMode?: boolean;
+  /** Opened from « Import de données » on one type. */
+  initialType?: ImportType;
 }
 
 const CARDS: { id: ImportType; icon: React.ComponentType<{ size?: number; className?: string }>; title: string; description: string; accent: string }[] = [
@@ -41,6 +43,7 @@ const CARDS: { id: ImportType; icon: React.ComponentType<{ size?: number; classN
 ];
 
 export const ProductsImportPage: React.FC<ProductsImportPageProps> = ({
+  initialType,
   categories,
   subCategories,
   ingredients,
@@ -53,7 +56,7 @@ export const ProductsImportPage: React.FC<ProductsImportPageProps> = ({
   onImportProducts,
   onImportSubRecipes,
 }) => {
-  const [type, setType] = useState<ImportType | null>(null);
+  const [type, setType] = useState<ImportType | null>(initialType ?? null);
 
   if (type) {
     const activeCard = CARDS.find((c) => c.id === type)!;

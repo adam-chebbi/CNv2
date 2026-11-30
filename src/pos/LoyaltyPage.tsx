@@ -41,7 +41,8 @@ const RewardForm: React.FC<{ initial?: Reward; onClose: () => void; onSaved: () 
   );
 };
 
-const TargetedOffers: React.FC = () => {
+// Shown in the one offers screen (Réductions & offres), under « Pour qui : clients ciblés ».
+export const TargetedOffers: React.FC = () => {
   const catalog = useLoader(() => posApi.catalog(), []);
   const offers = useLoader(() => posApi.targetedOffers(), []);
   const [open, setOpen] = useState(false);
@@ -138,7 +139,10 @@ export const LoyaltyPage: React.FC = () => {
           </ul>
         )}
       </Card>
-      <TargetedOffers />
+      <Card title="Offres ciblées">
+        <p className="text-sm text-gray-600">Les offres ciblées sont avec toutes les offres, dans « Réductions & offres » (filtre « Clients ciblés »).</p>
+        <Btn size="sm" onClick={() => window.dispatchEvent(new CustomEvent('cn:open-pos', { detail: 'pos_offers' }))}>Ouvrir Réductions & offres</Btn>
+      </Card>
       {editing && <RewardForm initial={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void data.reload(); }} />}
     </div>
   );

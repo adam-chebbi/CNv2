@@ -41,7 +41,7 @@ export const computeSetupStatus = (currentHost?: string): Item[] => {
     screen: 'Rôles & permissions / Employés',
   });
 
-  items.push({ id: 'registers', label: 'Caisse', status: n('SELECT COUNT(*) AS n FROM cash_registers WHERE active = 1') ? 'ok' : 'todo', detail: `${n('SELECT COUNT(*) AS n FROM cash_registers WHERE active = 1')} poste(s), remise manuelle plafonnée à ${settings.manualDiscountMaxPercent} %`, screen: 'Paramètres caisse' });
+  items.push({ id: 'registers', label: 'Caisse', status: n('SELECT COUNT(*) AS n FROM cash_registers WHERE active = 1') ? 'ok' : 'todo', detail: `${n('SELECT COUNT(*) AS n FROM cash_registers WHERE active = 1')} poste(s), remise manuelle plafonnée à ${settings.manualDiscountMaxPercent} % (Règles)`, screen: 'Paramètres caisse' });
 
   const tables = n('SELECT COUNT(*) AS n FROM dining_tables WHERE archived_at IS NULL');
   items.push({ id: 'floor', label: 'Plan de salle', status: tables ? 'ok' : 'todo', detail: `${n('SELECT COUNT(*) AS n FROM floor_areas WHERE archived_at IS NULL')} espace(s), ${tables} table(s)`, screen: 'Plan de salle & QR codes' });

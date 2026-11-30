@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { History, Search, ChevronLeft, ChevronRight, ChevronDown, FilterX, User, Layers } from 'lucide-react';
-import { ActivityLogEntry, formatActivityDateTime } from '../data/activityLog';
+import { ActivityLogEntry, formatActivityDateTime, JOURNAL_DOMAINS, JOURNAL_FILTER_KEY } from '../data/activityLog';
 
 interface ActivityLogPageProps {
   entries: ActivityLogEntry[];
@@ -26,7 +26,16 @@ const getModuleBadgeClass = (module: string): string => {
 export const ActivityLogPage: React.FC<ActivityLogPageProps> = ({ entries, onNavigateToDashboard }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedUser, setSelectedUser] = useState('all');
-  const [selectedModule, setSelectedModule] = useState('all');
+  // 'all', one module, or a domain ('domain:Caisse', 'domain:Salle'); the Pilotage link presets it.
+  const [selectedModule, setSelectedModule] = useState(() => {
+    try {
+      const preset = sessionStorage.getItem(JOURNAL_FILTER_KEY);
+      sessionStorage.removeItem(JOURNAL_FILTER_KEY);
+      return preset || 'all';
+    } catch {
+      return 'all';
+    }
+  });
   const [selectedAction, setSelectedAction] = useState('all');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -55,7 +64,9 @@ export const ActivityLogPage: React.FC<ActivityLogPageProps> = ({ entries, onNav
   const filteredEntries = useMemo(() => {
     return sortedEntries.filter((entry) => {
       if (selectedUser !== 'all' && entry.user !== selectedUser) return false;
-      if (selectedModule !== 'all' && entry.module !== selectedModule) return false;
+      if (selectedModule.startsWith('domain:')) {
+        if (!(JOURNAL_DOMAINS[selectedModule.slice(7)] ?? []).includes(entry.module)) return false;
+      } else if (selectedModule !== 'all' && entry.module !== selectedModule) return false;
       if (selectedAction !== 'all' && entry.action !== selectedAction) return false;
       const entryDate = entry.timestamp.slice(0, 10);
       if (dateFrom && entryDate < dateFrom) return false;
@@ -109,6 +120,20 @@ export const ActivityLogPage: React.FC<ActivityLogPageProps> = ({ entries, onNav
         </span>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Filtres rapides">
+        {[['all', 'Tout'], ['domain:Caisse', 'Caisse'], ['domain:Salle', 'Salle']].map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => { setSelectedModule(v); setCurrentPage(1); }}
+            aria-pressed={selectedModule === v}
+            className={`min-h-[36px] px-3.5 rounded-full border text-xs font-semibold ${selectedModule === v ? 'bg-emerald-600 border-emerald-600 text-white' : 'bg-white border-gray-200 text-gray-700 hover:border-emerald-300'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {/* Filters */}
       <div className="p-3 sm:p-4 rounded-2xl bg-white dark:bg-[#151D2A] border border-gray-100 dark:border-gray-800 shadow-2xs">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
@@ -145,6 +170,7 @@ export const ActivityLogPage: React.FC<ActivityLogPageProps> = ({ entries, onNav
                 className="w-full appearance-none pl-8 pr-8 py-2 text-xs font-medium rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
               >
                 <option value="all">Tous les modules</option>
+                {Object.keys(JOURNAL_DOMAINS).map((d) => (<option key={d} value={`domain:${d}`}>{d} (tout)</option>))}
                 {modules.map((m) => (<option key={m} value={m}>{m}</option>))}
               </select>
               <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
@@ -236,7 +262,18 @@ export const ActivityLogPage: React.FC<ActivityLogPageProps> = ({ entries, onNav
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-gray-600 dark:text-gray-300 whitespace-nowrap">{entry.action}</td>
-                    <td className="py-3.5 px-4 text-gray-600 dark:text-gray-300">{entry.description}</td>
+                    <td className="py-3.5 px-4 text-gray-600 dark:text-gray-300">
+                      {entry.description}
+                      {(entry.before != null || entry.after != null) && (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-[11px] text-emerald-700 font-semibold">Avant / après</summary>
+                          <div className="grid md:grid-cols-2 gap-2 mt-1 text-[11px]">
+                            <pre className="bg-gray-50 rounded-lg p-2 overflow-x-auto whitespace-pre-wrap">Avant : {JSON.stringify(entry.before, null, 2)}</pre>
+                            <pre className="bg-emerald-50 rounded-lg p-2 overflow-x-auto whitespace-pre-wrap">Après : {JSON.stringify(entry.after, null, 2)}</pre>
+                          </div>
+                        </details>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
