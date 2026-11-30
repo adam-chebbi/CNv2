@@ -329,8 +329,7 @@ export const SessionBar: React.FC<{ session: CashSessionDetail; onChange: (s: Ca
           onDone={() => {
             setModal(null);
             onChange(null);
-            // The Z report prints right after the closing (also reprintable from « Sessions de caisse »).
-            void printZReport(session.id).catch(() => undefined);
+            // Nothing prints at closing: the Rapport Z is printed on demand from « Sessions de caisse ».
           }}
         />
       )}
