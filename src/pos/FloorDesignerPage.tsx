@@ -400,7 +400,7 @@ export const FloorDesignerPage: React.FC = () => {
             )}
             <ErrorNote message={error ?? floor.error ?? assets.error} onClose={() => setError(null)} />
 
-            <div className="flex-1 min-h-0 flex relative">
+            <div className="flex-1 min-h-0 flex relative overflow-hidden">
               {/* Catalogue: sidebar on large screens, drawer elsewhere */}
               {leftOpen && <div className="lg:hidden absolute inset-0 z-20 bg-black/30" onClick={() => setLeftOpen(false)} aria-hidden />}
               <aside
