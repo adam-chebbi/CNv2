@@ -246,6 +246,8 @@ export const readPosSettings = (): PosSettings => ({
   openingTime: getPosSetting('opening_time', POS_SETTING_DEFAULTS.openingTime),
   closingTime: getPosSetting('closing_time', POS_SETTING_DEFAULTS.closingTime),
   publicAppUrl: getPosSetting('public_app_url', POS_SETTING_DEFAULTS.publicAppUrl),
+  cafeLatitude: Number(getPosSetting('cafe_latitude', String(POS_SETTING_DEFAULTS.cafeLatitude))),
+  cafeLongitude: Number(getPosSetting('cafe_longitude', String(POS_SETTING_DEFAULTS.cafeLongitude))),
   idleLogoutMinutes: Number(getPosSetting('idle_logout_minutes', String(POS_SETTING_DEFAULTS.idleLogoutMinutes))),
   legalName: getPosSetting('legal_name', POS_SETTING_DEFAULTS.legalName),
   address: getPosSetting('legal_address', POS_SETTING_DEFAULTS.address),
@@ -277,6 +279,8 @@ const settingsSchema = z.object({
   openingTime: time,
   closingTime: time,
   publicAppUrl: z.union([z.literal(''), z.string().url().max(200)]),
+  cafeLatitude: z.number().min(-90).max(90).default(POS_SETTING_DEFAULTS.cafeLatitude),
+  cafeLongitude: z.number().min(-180).max(180).default(POS_SETTING_DEFAULTS.cafeLongitude),
   idleLogoutMinutes: z.number().int().min(0).max(720).default(0),
   legalName: z.string().trim().min(1).max(80).default(POS_SETTING_DEFAULTS.legalName),
   address: z.string().trim().max(160).default(''),
@@ -308,6 +312,8 @@ posCatalogRouter.put('/settings', requirePermission('pos:settings'), asyncHandle
     setPosSetting('opening_time', body.openingTime, user.fullName);
     setPosSetting('closing_time', body.closingTime, user.fullName);
     setPosSetting('public_app_url', body.publicAppUrl.replace(/\/$/, ''), user.fullName);
+    setPosSetting('cafe_latitude', String(body.cafeLatitude), user.fullName);
+    setPosSetting('cafe_longitude', String(body.cafeLongitude), user.fullName);
     setPosSetting('idle_logout_minutes', String(body.idleLogoutMinutes), user.fullName);
     setPosSetting('legal_name', body.legalName, user.fullName);
     setPosSetting('legal_address', body.address, user.fullName);

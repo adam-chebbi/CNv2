@@ -84,8 +84,8 @@ test('QR orders attach to the signed-in customer; history shows only their own o
   const visit = await waiter.post('/api/pos/visits', { tableId, covers: 2 });
   await alice.post(`/api/client/tables/${qrToken}/join`, { code: visit.body.joinCode });
   await bob.post(`/api/client/tables/${qrToken}/join`, { code: visit.body.joinCode });
-  const aliceOrder = await alice.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: croqueId, quantity: 1 }] }, key());
-  const bobOrder = await bob.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: teaId, quantity: 2 }] }, key());
+  const aliceOrder = await alice.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: croqueId, quantity: 1 }], location: { lat: 36.8465365, lng: 10.1536695 } }, key());
+  const bobOrder = await bob.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: teaId, quantity: 2 }], location: { lat: 36.8465365, lng: 10.1536695 } }, key());
   await waiter.post(`/api/pos/orders/${aliceOrder.body.id}/accept`);
   await waiter.post(`/api/pos/orders/${bobOrder.body.id}/accept`);
   const aliceHistory = await alice.get('/api/client/account/orders');

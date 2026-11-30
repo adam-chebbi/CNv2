@@ -16,6 +16,8 @@ module.exports = {
         TZ: 'Africa/Tunis',
         DB_PATH: '/var/www/CNv2-d2/server/data/cnv2-d2.sqlite3',
         SESSION_COOKIE_NAME: 'cnv2_d2_session',
+        // Customer API reachable only through the public site test.cafenoir.tn (same value in its nginx key snippet).
+        VITRINE_PROXY_KEY: '<long random value>',
         PUBLIC_APP_URL: 'https://testv2-d2.cafenoir.tn',
       },
     },

@@ -61,6 +61,14 @@ export function Header({ logoHidden = false }: { logoHidden?: boolean }) {
 
         <div className="flex items-center gap-2.5">
           <ThemeToggle />
+          {path !== '/reserver' && (
+            <Link
+              to="/reserver"
+              className="hidden rounded-full border border-line px-5 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-brand sm:inline-flex"
+            >
+              Réserver une table
+            </Link>
+          )}
           {path !== '/menu' && (
             <Link
               to="/menu"
@@ -98,6 +106,20 @@ export function Header({ logoHidden = false }: { logoHidden?: boolean }) {
               </li>
             ))}
           </ul>
+          <Link
+            to="/reserver"
+            onClick={() => setOpen(false)}
+            className="mt-3 flex w-full items-center justify-center rounded-full border border-line px-5 py-3 text-sm font-semibold text-ink"
+          >
+            Réserver une table
+          </Link>
+          <Link
+            to="/fidelite"
+            onClick={() => setOpen(false)}
+            className="mt-2 flex w-full items-center justify-center rounded-full px-5 py-3 text-sm font-semibold text-muted"
+          >
+            Mes points fidélité
+          </Link>
           {path !== '/menu' && (
             <Link
               to="/menu"

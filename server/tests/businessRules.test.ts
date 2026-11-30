@@ -27,7 +27,7 @@ after(async () => {
   await ctx.close();
 });
 
-const order = () => phone.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId, quantity: 1 }] }, key());
+const order = () => phone.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId, quantity: 1 }], location: { lat: 36.8465365, lng: 10.1536695 } }, key());
 
 test('rules: who may change what, reason required, history kept', async () => {
   const list = await manager.get('/api/pos/rules');

@@ -21,6 +21,9 @@ import { cartLineSchema, readPosSettings } from './posCatalog.js';
 import { rule } from '../lib/rules.js';
 import { CALL_REASONS, createServiceRequest, type CallReason } from '../lib/serviceRequests.js';
 import { fromJson } from '../db/json.js';
+import { resolveQr } from '../lib/qrSlots.js';
+import { assertInsideCafe, geofenceInfo, locationSchema } from '../lib/geofence.js';
+import { openVisit } from './floor.js';
 import type { AppliedDiscount } from '../../src/data/pricing.js';
 
 // Public pages reached from the QR code on each table (cahier des charges §4, §10). No staff
@@ -29,6 +32,9 @@ import type { AppliedDiscount } from '../../src/data/pricing.js';
 // only). Mounted before every authenticated router.
 
 export const clientRouter = Router();
+
+// Google Maps place of Café Noir (used when no review link is set in Paramètres caisse).
+export const DEFAULT_GOOGLE_REVIEW_URL = 'https://maps.google.com/?cid=3023911836218399463';
 
 const VISIT_COOKIE = 'cn_visit';
 const isProd = process.env.NODE_ENV === 'production';
@@ -47,11 +53,8 @@ interface VisitRow {
   join_failures: number;
 }
 
-const tableByToken = (qrToken: string): TableRow => {
-  const table = db.prepare('SELECT id, name, qr_token FROM dining_tables WHERE qr_token = ? AND archived_at IS NULL').get(qrToken) as TableRow | undefined;
-  if (!table) throw notFound('Table');
-  return table;
-};
+// The scanned code is a sticker code (or an old printed token): see server/lib/qrSlots.ts.
+const tableByToken = (qrToken: string): TableRow => resolveQr(qrToken);
 
 const openVisitOf = (tableId: string): VisitRow | undefined =>
   db.prepare("SELECT id, table_id, status, join_code, join_failures FROM visits WHERE table_id = ? AND status = 'open'").get(tableId) as VisitRow | undefined;
@@ -130,8 +133,9 @@ clientRouter.get('/tables/:qrToken', asyncHandler((req, res) => {
     table: { name: table.name },
     visitOpen: Boolean(visit),
     joined: Boolean(joinedDevice(req, table)),
-    googleReviewUrl: settings.googleReviewUrl || null,
+    googleReviewUrl: settings.googleReviewUrl || DEFAULT_GOOGLE_REVIEW_URL,
     features: { ordering: rule<boolean>('qr_ordering'), bill: rule<boolean>('qr_bill'), feedback: rule<boolean>('qr_feedback') },
+    geofence: geofenceInfo(),
   });
 }));
 
@@ -149,15 +153,25 @@ const assertQrOrderAllowed = (visitId: string): void => {
   if ((counts.pending ?? 0) >= rule<number>('qr_max_pending')) throw new ApiError(429, 'Veuillez patienter, l’équipe arrive pour vos commandes en attente.');
 };
 
+// Joining the table's visit: from the café (position inside the order zone; the table opens by
+// itself if the team has not opened it yet), or with the code the team gives.
 clientRouter.post('/tables/:qrToken/join', rateLimit('visit-join', 20, 10 * 60_000), asyncHandler((req, res) => {
-  const { code } = z.object({ code: z.string().trim().min(1).max(10) }).parse(req.body);
+  const { code, location } = z.object({ code: z.string().trim().min(1).max(10).optional(), location: locationSchema.optional() }).parse(req.body);
   const table = tableByToken(req.params.qrToken);
-  const visit = openVisitOf(table.id);
-  if (!visit) throw new ApiError(409, "Cette table n'est pas encore ouverte. Demandez à notre équipe.");
-  if (visit.join_failures >= MAX_JOIN_FAILURES) throw new ApiError(429, 'Trop de codes erronés. Demandez un nouveau code à notre équipe.');
-  if (code !== visit.join_code) {
-    db.prepare('UPDATE visits SET join_failures = join_failures + 1 WHERE id = ?').run(visit.id);
-    throw new ApiError(400, 'Code incorrect.');
+  let visit = openVisitOf(table.id);
+  if (location) {
+    assertInsideCafe(location);
+    if (!visit) visit = db.transaction(() => openVisit(table.id, null, { id: 'qr', name: `Client — ${table.name}` }))() as unknown as VisitRow;
+    if (!visit) throw new ApiError(409, "Cette table n'est pas encore ouverte. Demandez à notre équipe.");
+    emitPosEvent({ type: 'floor.changed' });
+  } else {
+    if (!code) throw new ApiError(400, 'Autorisez la localisation pour commander depuis votre table.');
+    if (!visit) throw new ApiError(409, "Cette table n'est pas encore ouverte. Demandez à notre équipe.");
+    if (visit.join_failures >= MAX_JOIN_FAILURES) throw new ApiError(429, 'Trop de codes erronés. Demandez un nouveau code à notre équipe.');
+    if (code !== visit.join_code) {
+      db.prepare('UPDATE visits SET join_failures = join_failures + 1 WHERE id = ?').run(visit.id);
+      throw new ApiError(400, 'Code incorrect.');
+    }
   }
   const token = randomBytes(24).toString('base64url');
   db.prepare('INSERT INTO visit_devices (id, visit_id, token_hash, customer_id, created_at) VALUES (?, ?, ?, ?, ?)').run(
@@ -223,7 +237,7 @@ clientRouter.get('/tables/:qrToken/visit', asyncHandler((req, res) => {
   });
 }));
 
-const clientOrderSchema = z.object({ lines: z.array(cartLineSchema).min(1).max(50), note: z.string().trim().max(300).optional() });
+const clientOrderSchema = z.object({ lines: z.array(cartLineSchema).min(1).max(50), note: z.string().trim().max(300).optional(), location: locationSchema.optional() });
 
 // A QR order always starts "En attente de validation": nothing is prepared nor consumed before the
 // team accepts it (§4.3). A double tap or a reconnection resends the same Idempotency-Key and gets
@@ -232,6 +246,8 @@ clientRouter.post('/tables/:qrToken/orders', rateLimit('qr-order', 30, 10 * 60_0
   const body = clientOrderSchema.parse(req.body);
   const table = tableByToken(req.params.qrToken);
   const device = requireJoined(req, table);
+  // Only from the café: the position is checked again for every order.
+  assertInsideCafe(body.location);
   assertQrOrderAllowed(device.visitId);
   let created = false;
   runIdempotent(req, res, `qr-order:${device.deviceId}`, () => {

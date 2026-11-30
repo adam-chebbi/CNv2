@@ -31,7 +31,7 @@ after(async () => {
   await ctx.close();
 });
 
-const order = (client: ApiClient, k = key(), qty = 1) => client.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: croqueId, quantity: qty }] }, k);
+const order = (client: ApiClient, k = key(), qty = 1) => client.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: croqueId, quantity: qty }], location: { lat: 36.8465365, lng: 10.1536695 } }, k);
 
 test('the menu is public; acting on the table needs the visit code', async () => {
   const menu = await phone1.get('/api/client/menu');

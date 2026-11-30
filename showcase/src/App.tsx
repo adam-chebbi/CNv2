@@ -11,6 +11,9 @@ import { Story } from './components/Story';
 import { applySeo } from './lib/seoClient';
 import { Link, useRouter } from './lib/router';
 import { MenuPage } from './pages/MenuPage';
+import { LoyaltyPage } from './pages/LoyaltyPage';
+import { ReservePage } from './pages/ReservePage';
+import { LegacyTableRedirect, QrApp } from './qr/QrApp';
 
 function Home() {
   return (
@@ -37,6 +40,8 @@ function NotFound() {
 }
 
 // Two pages: the one-page home (sections reached by anchors) and the dedicated menu page.
+const SITE_PAGES = ['/', '/menu', '/reserver', '/fidelite'];
+
 export default function App() {
   const { path } = useRouter();
   const [logoRevealed, setLogoRevealed] = useState(false);
@@ -45,6 +50,10 @@ export default function App() {
     applySeo(path);
   }, [path]);
 
+  // A table's QR code: its own full-screen pages (menu, commande, suivi, addition, plus).
+  if (path.startsWith('/q/')) return <QrApp />;
+  if (path.startsWith('/t/')) return <LegacyTableRedirect />;
+
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">
       <IntroAnimation onLogoRevealChange={setLogoRevealed} />
@@ -52,7 +61,9 @@ export default function App() {
       <main className="flex-1">
         {path === '/' && <Home />}
         {path === '/menu' && <MenuPage />}
-        {path !== '/' && path !== '/menu' && <NotFound />}
+        {path === '/reserver' && <ReservePage />}
+        {path === '/fidelite' && <LoyaltyPage />}
+        {!SITE_PAGES.includes(path) && <NotFound />}
       </main>
       {/* Reserves room for the fixed mobile Menu/WhatsApp bar so it never covers the last bit of
           real content (footer credit line, page bottom) — the bar has no footprint in normal flow. */}

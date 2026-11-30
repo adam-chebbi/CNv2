@@ -9,7 +9,9 @@ export interface PosSettings {
   reservationMaxPeople: number; // largest group bookable online
   openingTime: string; // HH:MM
   closingTime: string;
-  publicAppUrl: string; // base URL printed in table QR codes, e.g. https://system.cafenoir.tn
+  publicAppUrl: string; // public showcase site printed in the table QR codes, e.g. https://cafenoir.tn (never the system's address)
+  cafeLatitude: number; // where the café is: QR ordering is allowed only near it
+  cafeLongitude: number;
   idleLogoutMinutes: number; // shared devices: automatic sign-out after inactivity (0 = never)
   // Café identity printed on customer tickets (never a Wi-Fi password).
   legalName: string;
@@ -36,6 +38,8 @@ export const POS_SETTING_DEFAULTS: PosSettings = {
   openingTime: '07:00',
   closingTime: '23:00',
   publicAppUrl: '',
+  cafeLatitude: 36.8465365,
+  cafeLongitude: 10.1536695,
   idleLogoutMinutes: 0,
   legalName: 'Café Noir',
   address: 'Menzah 9 — Tunis',

@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { ensureTableSlots } from '../lib/qrSlots.js';
 
 // Point-of-sale data model, applied on every boot right after schema.sql (see connection.ts).
 //
@@ -1007,6 +1008,23 @@ const applyCaisseUpgrades = (db: Db): void => {
   addColumn(db, 'credit_accounts', 'customer_id', 'customer_id TEXT REFERENCES customers(id)');
   // The manual discount ceiling moved from the till settings to the rules (Règles): keep its value.
   db.prepare("INSERT OR IGNORE INTO pos_settings (key, value, updated_at) SELECT 'rule.manual_discount_max_percent', MIN(CAST(value AS INTEGER), 99), updated_at FROM pos_settings WHERE key = 'manual_discount_max_percent'").run();
+  // QR stickers: a fixed printed code, assigned to a table from the back office (no reprinting).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS qr_slots (
+      code TEXT PRIMARY KEY,
+      table_id TEXT REFERENCES dining_tables(id),
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+      label TEXT,
+      legacy_token TEXT,
+      printed_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_qr_slots_table ON qr_slots(table_id);
+    CREATE INDEX IF NOT EXISTS idx_qr_slots_legacy ON qr_slots(legacy_token);
+  `);
+  ensureTableSlots(db);
+  // A booking request may name the table the guest picked on the plan (staff still confirm it).
+  addColumn(db, 'reservations', 'requested_table_id', 'requested_table_id TEXT');
   // History of the one alert feed (Notifications & Alertes): when each alert appeared and was resolved.
   db.exec(`
     CREATE TABLE IF NOT EXISTS alert_log (

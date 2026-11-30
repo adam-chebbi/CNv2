@@ -142,6 +142,9 @@ export const posApi = {
   applyFloorVersion: (id: string) => apiPost(`/pos/floor/versions/${id}/apply`),
   saveLayout: (tables: { id: string; x: number; y: number; width: number; height: number; rotation: number }[]) => apiPut('/pos/floor/layout', { tables }),
   archiveTable: (id: string) => apiPost(`/pos/floor/tables/${id}/archive`),
+  qrSlots: () => apiGet<QrSlot[]>('/pos/floor/qr-slots'),
+  createQrSlots: (count: number) => apiPost<QrSlot[]>('/pos/floor/qr-slots', { count }),
+  updateQrSlot: (code: string, patch: { tableId?: string | null; status?: 'active' | 'disabled'; label?: string | null; printed?: boolean }) => apiPatch<QrSlot>(`/pos/floor/qr-slots/${code}`, patch),
   regenerateQr: (id: string) => apiPost<FloorTable>(`/pos/floor/tables/${id}/regenerate-qr`),
   qrChecked: (id: string) => apiPost<FloorTable>(`/pos/floor/tables/${id}/qr-checked`),
   createSection: (s: { name: string; color: string; tableIds: string[] }) => apiPost<{ id: string }>('/pos/floor/sections', s),
@@ -430,6 +433,16 @@ export interface FloorTable {
   qrCheckedAt: string | null;
 }
 
+export interface QrSlot {
+  code: string;
+  tableId: string | null;
+  tableName: string | null;
+  status: 'active' | 'disabled';
+  label: string | null;
+  printedAt: string | null;
+  createdAt: string;
+}
+
 export type TableInput = Omit<FloorTable, 'id' | 'qrToken' | 'qrCheckedAt'>;
 
 export interface FloorArea {
@@ -624,6 +637,7 @@ export interface Reservation {
   status: 'pending' | 'confirmed' | 'rejected' | 'cancelled' | 'arrived' | 'no_show' | 'completed';
   tableId: string | null;
   tableName: string | null;
+  requestedTableName?: string | null;
   source: 'online' | 'phone' | 'walk_in';
   changeRequest: string | null;
   decisionNote: string | null;

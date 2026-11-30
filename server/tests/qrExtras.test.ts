@@ -67,7 +67,7 @@ test('loyalty without an account: a phone number earns the points of the table, 
   assert.equal(joined.body.phone, '98 ••• 456');
 
   // The phone orders, the team validates and the table pays: 4 express = 10 DT = 10 points.
-  const order = await phone.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: coffeeId, quantity: 4 }] }, key());
+  const order = await phone.post(`/api/client/tables/${qrToken}/orders`, { lines: [{ articleId: coffeeId, quantity: 4 }], location: { lat: 36.8465365, lng: 10.1536695 } }, key());
   assert.equal(order.status, 201);
   await waiter.post(`/api/pos/orders/${order.body.id}/accept`);
   const sale = (await waiter.get(`/api/pos/visits/${visitId}`)).body.sales[0];

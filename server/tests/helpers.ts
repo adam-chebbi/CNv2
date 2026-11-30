@@ -22,6 +22,8 @@ export interface TestContext {
 export const startTestServer = async (): Promise<TestContext> => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cafenoir-test-'));
   process.env.DB_PATH = path.join(tmpDir, 'test.sqlite3');
+  // Legacy customer-account tests (the accounts are retired in production).
+  process.env.CLIENT_ACCOUNTS = '1';
 
   const { createApp, prepareDatabase } = await import('../app.ts');
   const { db } = await import('../db/connection.ts');

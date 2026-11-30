@@ -65,9 +65,13 @@ export const PosSettingsPage: React.FC = () => {
         </div>
       </Card>
       <Card title="Clients & QR codes">
-        <Field label="Adresse publique de l'application" hint="Imprimée dans les QR codes des tables, ex. https://system.cafenoir.tn. Laisser vide pour utiliser l'adresse actuelle.">
+        <Field label="Adresse du site vitrine" hint="Imprimée dans les QR codes des tables, ex. https://cafenoir.tn. Jamais l’adresse du système : les clients ne la voient pas.">
           <input className={inputCls} value={s.publicAppUrl} onChange={(e) => set({ publicAppUrl: e.target.value.trim() })} />
         </Field>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <Field label="Latitude du café" hint="Zone de commande QR : voir le rayon dans Règles."><input className={inputCls} inputMode="decimal" value={s.cafeLatitude} onChange={(e) => set({ cafeLatitude: Number(e.target.value.replace(',', '.')) || 0 })} /></Field>
+          <Field label="Longitude du café"><input className={inputCls} inputMode="decimal" value={s.cafeLongitude} onChange={(e) => set({ cafeLongitude: Number(e.target.value.replace(',', '.')) || 0 })} /></Field>
+        </div>
         <Field label="Lien de la page d'avis Google">
           <input className={inputCls} value={s.googleReviewUrl} onChange={(e) => set({ googleReviewUrl: e.target.value.trim() })} placeholder="https://g.page/r/…/review" />
         </Field>

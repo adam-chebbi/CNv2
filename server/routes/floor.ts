@@ -13,6 +13,7 @@ import { serializeOrder } from '../lib/posService.js';
 import { cartLineSchema } from './posCatalog.js';
 import { visitCloseBlockers, floorExtensions, runVisitClosedHooks } from '../lib/floorState.js';
 import { listElements, serializeArea, type AreaRow } from '../lib/floorDesign.js';
+import { createSlot } from '../lib/qrSlots.js';
 
 // Plan de salle, tables, carrés et visites (cahier des charges §6).
 
@@ -210,6 +211,7 @@ floorRouter.post('/floor/tables', requirePermission('floor:manage'), asyncHandle
     `INSERT INTO dining_tables (id, area_id, name, shape, capacity, x, y, width, height, rotation, chairs, material, qr_token, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(id, body.areaId, body.name, body.shape, body.capacity, body.x, body.y, body.width, body.height, body.rotation, body.chairs ?? null, body.material ?? null, newQrToken(), new Date().toISOString());
+  createSlot(id);
   recordActivity('Salle', 'Table ajoutée', body.name, req.user!.fullName, { userId: req.user!.id, entityType: 'table', entityId: id, after: body });
   emitPosEvent({ type: 'floor.changed' });
   res.status(201).json(serializeTable(getTable(id), true));
@@ -269,9 +271,49 @@ floorRouter.post('/floor/tables/:id/regenerate-qr', requirePermission('floor:man
   const table = getTable(req.params.id);
   db.transaction(() => {
     db.prepare('UPDATE dining_tables SET qr_token = ?, qr_checked_at = NULL WHERE id = ?').run(newQrToken(), table.id);
+    // The old printed token stops opening the table too.
+    db.prepare('UPDATE qr_slots SET legacy_token = NULL WHERE table_id = ?').run(table.id);
     recordActivity('Salle', 'QR code renouvelé', table.name, req.user!.fullName, { userId: req.user!.id, entityType: 'table', entityId: table.id });
   })();
   res.json(serializeTable(getTable(table.id), true));
+}));
+
+// --- QR stickers (printed once; assigned to a table from here) -------------------------------------
+
+interface SlotRow { code: string; table_id: string | null; status: string; label: string | null; printed_at: string | null; created_at: string }
+const serializeSlot = (r: SlotRow) => {
+  const t = r.table_id ? (db.prepare('SELECT name FROM dining_tables WHERE id = ?').get(r.table_id) as { name: string } | undefined) : undefined;
+  return { code: r.code, tableId: r.table_id, tableName: t?.name ?? null, status: r.status, label: r.label, printedAt: r.printed_at, createdAt: r.created_at };
+};
+
+floorRouter.get('/floor/qr-slots', requirePermission('floor:manage'), asyncHandler((_req, res) => {
+  res.json((db.prepare('SELECT * FROM qr_slots ORDER BY status, created_at').all() as SlotRow[]).map(serializeSlot));
+}));
+
+// Spare stickers, printed in advance and assigned when needed.
+floorRouter.post('/floor/qr-slots', requirePermission('floor:manage'), asyncHandler((req, res) => {
+  const { count } = z.object({ count: z.number().int().min(1).max(50) }).parse(req.body);
+  const codes = db.transaction(() => Array.from({ length: count }, () => createSlot(null)))();
+  recordActivity('Salle', 'QR codes de réserve', `${count} code(s) créé(s)`, req.user!.fullName, { userId: req.user!.id });
+  res.status(201).json(codes.map((c) => serializeSlot(db.prepare('SELECT * FROM qr_slots WHERE code = ?').get(c) as SlotRow)));
+}));
+
+floorRouter.patch('/floor/qr-slots/:code', requirePermission('floor:manage'), asyncHandler((req, res) => {
+  const body = z.object({ tableId: z.string().nullable().optional(), status: z.enum(['active', 'disabled']).optional(), label: z.string().trim().max(80).nullable().optional(), printed: z.boolean().optional() }).parse(req.body);
+  const slot = db.prepare('SELECT * FROM qr_slots WHERE code = ?').get(req.params.code) as SlotRow | undefined;
+  if (!slot) throw notFound('QR code');
+  if (body.tableId) getTable(body.tableId);
+  db.transaction(() => {
+    db.prepare('UPDATE qr_slots SET table_id = ?, status = ?, label = ?, printed_at = ? WHERE code = ?').run(
+      body.tableId === undefined ? slot.table_id : body.tableId,
+      body.status ?? slot.status,
+      body.label === undefined ? slot.label : body.label,
+      body.printed ? new Date().toISOString() : slot.printed_at,
+      slot.code
+    );
+    recordActivity('Salle', 'QR code modifié', `${slot.code}`, req.user!.fullName, { userId: req.user!.id, entityType: 'qr_slot', entityId: slot.code, before: slot, after: body });
+  })();
+  res.json(serializeSlot(db.prepare('SELECT * FROM qr_slots WHERE code = ?').get(slot.code) as SlotRow));
 }));
 
 floorRouter.post('/floor/tables/:id/qr-checked', requirePermission('floor:manage'), asyncHandler((req, res) => {

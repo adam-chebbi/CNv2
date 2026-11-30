@@ -15,6 +15,8 @@ import { openVisit } from './floor.js';
 import { readPosSettings } from './posCatalog.js';
 import { tunisClock } from '../../src/data/pricing.js';
 import { customerIdForPhone } from '../lib/customerLink.js';
+import { rule } from '../lib/rules.js';
+import { serializeArea, type AreaRow } from '../lib/floorDesign.js';
 
 // Réservations en ligne (cahier des charges §9). A request made online is only ever "en attente"
 // until the team confirms it; the team also records phone bookings, checks slot and capacity
@@ -98,6 +100,9 @@ const serialize = (r: ReservationRow, withContact = true) => ({
   status: r.status,
   tableId: r.table_id,
   tableName: tableName(r.table_id),
+  // The table the guest picked on the plan (a wish: the team confirms or moves it).
+  requestedTableId: (r as ReservationRow & { requested_table_id?: string | null }).requested_table_id ?? null,
+  requestedTableName: tableName((r as ReservationRow & { requested_table_id?: string | null }).requested_table_id ?? null),
   source: r.source,
   changeRequest: r.change_request,
   decisionNote: r.decision_note,
@@ -156,11 +161,20 @@ const publicRequestSchema = z.object({
   comment: z.string().trim().max(500).optional(),
   // Invisible field: only robots fill it.
   website: z.string().max(0, 'Requête refusée.').optional(),
+  // Table chosen on the plan: must be free at that time; the request still waits for the team.
+  tableId: z.string().max(64).optional(),
 });
 
 reservationsPublicRouter.post('/reservations', rateLimit('reservation-request', 5, 60 * 60_000), asyncHandler((req, res) => {
   const body = publicRequestSchema.parse(req.body);
   assertBookable(body.date, body.time, body.people, true);
+  const leadMinutes = 60;
+  if (localMinutes(body.date, body.time) - nowLocalMinutes() < leadMinutes) throw new ApiError(400, 'Réservez au moins une heure à l’avance, ou appelez-nous.');
+  if (body.tableId) {
+    const chosen = bookingPlan(body.date, body.time, body.people).tables.find((t) => t.id === body.tableId);
+    if (!chosen) throw notFound('Table');
+    if (chosen.status !== 'free') throw new ApiError(409, 'Cette table n’est plus disponible à cette heure. Choisissez-en une autre.');
+  }
   const id = randomUUID();
   const now = new Date().toISOString();
   db.transaction(() => {
@@ -168,6 +182,8 @@ reservationsPublicRouter.post('/reservations', rateLimit('reservation-request', 
       `INSERT INTO reservations (id, name, phone, email, date, time, duration_min, people, comment, status, customer_id, source, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'online', 'Client (en ligne)', ?, ?)`
     ).run(id, body.name, body.phone, body.email || null, body.date, body.time, readPosSettings().reservationDurationMinutes, body.people, body.comment || null, currentCustomerId(req) ?? customerIdForPhone(body.phone), now, now);
+    // Never confirmed automatically: the team confirms every online request.
+    if (body.tableId) db.prepare('UPDATE reservations SET requested_table_id = ? WHERE id = ?').run(body.tableId, id);
     logEvent(id, null, 'pending', null, 'Client (en ligne)');
   })();
   emitPosEvent({ type: 'reservations.changed' });
@@ -388,3 +404,83 @@ registerActionProvider((user) => {
     refId: r.id,
   }));
 });
+
+// --- Booking on the floor plan (public) -------------------------------------------------------------
+// What a guest sees when picking a table: the plan, each table free / taken / not the right size.
+// Never names, orders or how long people have been seated.
+
+type PlanStatus = 'free' | 'taken' | 'size' | 'uncertain';
+
+const median = (xs: number[]): number | null => {
+  if (xs.length === 0) return null;
+  const v = [...xs].sort((a, b) => a - b);
+  return v[Math.floor(v.length / 2)];
+};
+
+// Usual stay at a table (minutes), and usual time between the last order and the release, over the
+// last 8 weeks; the booking length setting when there is not enough history.
+const stayStats = (): { stay: number; afterLastOrder: number } => {
+  const since = new Date(Date.now() - 56 * 86_400_000).toISOString();
+  const visits = db
+    .prepare("SELECT v.id, v.opened_at, v.closed_at, (SELECT MAX(o.created_at) FROM pos_orders o WHERE o.visit_id = v.id) AS last_order FROM visits v WHERE v.status = 'closed' AND v.closed_at >= ?")
+    .all(since) as { id: string; opened_at: string; closed_at: string; last_order: string | null }[];
+  const minutes = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 60_000;
+  const fallback = readPosSettings().reservationDurationMinutes;
+  const stays = visits.map((v) => minutes(v.opened_at, v.closed_at)).filter((m) => m > 5 && m < 600);
+  const tails = visits.filter((v) => v.last_order).map((v) => minutes(v.last_order!, v.closed_at)).filter((m) => m >= 0 && m < 300);
+  return { stay: stays.length >= 10 ? median(stays)! : fallback, afterLastOrder: tails.length >= 10 ? median(tails)! : Math.round(fallback / 2) };
+};
+
+const SECOND_ROUND_GAP_MIN = 20;
+const SAFETY_MARGIN_MIN = 15;
+
+export const bookingPlan = (date: string, time: string, people: number) => {
+  const duration = readPosSettings().reservationDurationMinutes;
+  const start = localMinutes(date, time);
+  const today = tunisClock(new Date()).date;
+  const nowMs = Date.now();
+  const stats = date === today ? stayStats() : null;
+  const areas = (db.prepare('SELECT * FROM floor_areas WHERE archived_at IS NULL ORDER BY sort, name').all() as AreaRow[]).map(serializeArea);
+  const tables = db
+    .prepare('SELECT id, area_id, name, shape, capacity, x, y, width, height, rotation FROM dining_tables WHERE archived_at IS NULL ORDER BY name')
+    .all() as { id: string; area_id: string; name: string; shape: string; capacity: number; x: number; y: number; width: number; height: number; rotation: number }[];
+  const elements = db
+    .prepare('SELECT area_id, kind, x, y, width, height, rotation FROM floor_elements WHERE archived_at IS NULL')
+    .all() as { area_id: string; kind: string; x: number; y: number; width: number; height: number; rotation: number }[];
+  return {
+    areas,
+    elements: elements.map((e) => ({ areaId: e.area_id, kind: e.kind, x: e.x, y: e.y, width: e.width, height: e.height, rotation: e.rotation })),
+    tables: tables.map((t) => {
+      let status: PlanStatus = 'free';
+      if (t.capacity < people) status = 'size';
+      else if (findConflict(t.id, date, time, duration) || db.prepare("SELECT 1 FROM reservations WHERE requested_table_id = ? AND date = ? AND status = 'pending' AND ABS((CAST(substr(time,1,2) AS INTEGER) * 60 + CAST(substr(time,4,2) AS INTEGER)) - ?) < ?").get(t.id, date, Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)), duration)) status = 'taken';
+      else if (stats) {
+        // Guests seated now: when will they leave?
+        const visit = db.prepare("SELECT id, opened_at FROM visits WHERE table_id = ? AND status = 'open'").get(t.id) as { id: string; opened_at: string } | undefined;
+        if (visit) {
+          const orders = (db.prepare('SELECT created_at FROM pos_orders WHERE visit_id = ? ORDER BY created_at').all(visit.id) as { created_at: string }[]).map((o) => Date.parse(o.created_at));
+          const billAsked = Boolean(db.prepare("SELECT 1 FROM service_requests WHERE visit_id = ? AND type = 'bill'").get(visit.id));
+          const secondRound = orders.length > 1 && (orders[orders.length - 1] - orders[0]) / 60_000 > SECOND_ROUND_GAP_MIN;
+          let endMs = Date.parse(visit.opened_at) + stats.stay * 60_000;
+          if (secondRound) endMs = orders[orders.length - 1] + stats.afterLastOrder * 60_000;
+          if (billAsked) endMs = nowMs + 10 * 60_000;
+          const openHours = (nowMs - Date.parse(visit.opened_at)) / 3_600_000;
+          const startMs = new Date(`${date}T${time}:00+01:00`).getTime();
+          if (openHours > rule<number>('table_open_alert_hours')) status = 'uncertain';
+          else if (endMs > startMs - SAFETY_MARGIN_MIN * 60_000) status = 'taken';
+        }
+      }
+      return { id: t.id, areaId: t.area_id, name: t.name, shape: t.shape, capacity: t.capacity, x: t.x, y: t.y, width: t.width, height: t.height, rotation: t.rotation, status };
+    }),
+    startMinutes: start,
+  };
+};
+
+reservationsPublicRouter.get('/reservations/plan', rateLimit('booking-plan', 60, 10 * 60_000), asyncHandler((req, res) => {
+  const q = z
+    .object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), time: z.string().regex(/^\d{2}:\d{2}$/), people: z.coerce.number().int().min(1).max(100) })
+    .parse(req.query);
+  assertBookable(q.date, q.time, q.people, true);
+  res.set('Cache-Control', 'no-store');
+  res.json(bookingPlan(q.date, q.time, q.people));
+}));

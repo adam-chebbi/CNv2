@@ -8,15 +8,10 @@
 export const SITE_URL: string = (import.meta.env.VITE_SITE_URL ?? 'https://cafenoir.tn').replace(/\/+$/, '');
 
 /**
- * Base URL of the management app's public API. In dev it's '' so calls go through the Vite `/api`
- * proxy (same-origin). In a production build it defaults to the management app's own domain — the
- * showcase is hosted on a DIFFERENT URL, so it must call the system by absolute URL (the route is
- * CORS-open). Override at build time with VITE_API_BASE_URL.
+ * Base URL of the public API: '' = this site's own address. The site's nginx forwards /api/* to the
+ * management app with a shared key, so a visitor never sees nor reaches the system's address.
  */
-export const API_BASE_URL: string = (
-  import.meta.env.VITE_API_BASE_URL ??
-  (import.meta.env.DEV ? '' : 'https://system.cafenoir.tn')
-).replace(/\/+$/, '');
+export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
 export const SITE = { name: 'Café Noir' } as const;
 

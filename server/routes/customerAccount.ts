@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { Router, type Request, type Response } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { fromJson } from '../db/json.js';
@@ -101,6 +101,14 @@ const profileFields = {
 };
 
 // --- Sign-up, sign-in, recovery ------------------------------------------------------------------
+// Retired: customers are known by their phone number (loyalty and history without an account).
+// Kept only behind CLIENT_ACCOUNTS=1 for the legacy tests; existing accounts keep their points on
+// the same customer record, found by phone.
+const accountsRetired = (_req: Request, _res: Response, next: NextFunction): void => {
+  if (process.env.CLIENT_ACCOUNTS === '1') return next();
+  next(new ApiError(410, 'Les comptes clients n’existent plus : votre numéro de téléphone suffit pour vos points et votre historique.'));
+};
+customerAccountRouter.use(['/account/register', '/account/login', '/account/forgot', '/account/reset'], accountsRetired);
 
 customerAccountRouter.post('/account/register', rateLimit('customer-register', 10, 60 * 60_000), asyncHandler((req, res) => {
   const body = z.object({ ...profileFields, email: z.string().trim().toLowerCase().email().max(200), password }).parse(req.body);

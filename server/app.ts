@@ -22,6 +22,7 @@ import { listPublicProducts, openCors, publicRouter } from './routes/public.js';
 import { settingsRouter, applyPersistedSettingsAtBoot } from './routes/settings.js';
 import { rolesRouter } from './routes/roles.js';
 import { bootstrapRbac } from './rbac/bootstrap.js';
+import { vitrineOnly } from './middleware/vitrineOnly.js';
 import { linkCustomersByPhone } from './lib/customerLink.js';
 import { errorMiddleware } from './middleware/errors.js';
 import { eventsRouter } from './lib/events.js';
@@ -115,8 +116,10 @@ export const createApp = (): express.Express => {
   // (productCatalogRouter, expensesRouter, settingsRouter, rolesRouter…): those run for any
   // /api/* path before Express reaches later mounts, so a public route mounted after them would
   // answer 401 to the storefront.
+  // Reached only through the public showcase site (server/middleware/vitrineOnly.ts).
+  app.use(['/api/public', '/api/client', '/api/products'], vitrineOnly);
   app.use('/api/public', publicRouter);
-  // Customer pages (QR code on the tables, customer account): no staff session, same reason.
+  // Customer pages (QR code on the tables, loyalty, bookings): no staff session, same reason.
   app.use('/api/client', clientRouter);
   app.use('/api/client', displaysPublicRouter);
   app.use('/api/client', customerAccountRouter);

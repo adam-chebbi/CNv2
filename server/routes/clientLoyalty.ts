@@ -21,6 +21,7 @@ const isProd = process.env.NODE_ENV === 'production';
 // Phone helpers are shared with the ardoise and the bookings (one customer record per phone).
 export { normalizeTnPhone, findCustomerByPhone } from '../lib/customerLink.js';
 import { normalizeTnPhone, findCustomerByPhone } from '../lib/customerLink.js';
+import { resolveQr } from '../lib/qrSlots.js';
 
 const loyaltyCustomerId = (req: Request): string | null => {
   const token = req.cookies?.[LOYALTY_COOKIE];
@@ -87,9 +88,15 @@ clientLoyaltyRouter.post('/loyalty/card', rateLimit('loyalty-card', 8, 60 * 60_0
   if (body.qrToken) {
     const visitToken = req.cookies?.cn_visit;
     if (visitToken) {
+      let tableId: string | null = null;
+      try {
+        tableId = resolveQr(body.qrToken).id;
+      } catch {
+        tableId = null;
+      }
       const device = db
-        .prepare("SELECT d.id, d.visit_id FROM visit_devices d JOIN visits v ON v.id = d.visit_id JOIN dining_tables t ON t.id = v.table_id WHERE d.token_hash = ? AND d.revoked_at IS NULL AND v.status = 'open' AND t.qr_token = ?")
-        .get(sha256(visitToken), body.qrToken) as { id: string; visit_id: string } | undefined;
+        .prepare("SELECT d.id, d.visit_id FROM visit_devices d JOIN visits v ON v.id = d.visit_id WHERE d.token_hash = ? AND d.revoked_at IS NULL AND v.status = 'open' AND v.table_id = ?")
+        .get(sha256(visitToken), tableId) as { id: string; visit_id: string } | undefined;
       if (device) {
         db.prepare('UPDATE visit_devices SET customer_id = COALESCE(customer_id, ?) WHERE id = ?').run(customer.id, device.id);
         db.prepare("UPDATE pos_orders SET customer_id = COALESCE(customer_id, ?) WHERE device_id = ? AND status IN ('pending_validation', 'awaiting_customer')").run(customer.id, device.id);
@@ -107,4 +114,34 @@ clientLoyaltyRouter.delete('/loyalty/card', asyncHandler((req, res) => {
   if (token) db.prepare('DELETE FROM loyalty_devices WHERE token_hash = ?').run(sha256(token));
   res.clearCookie(LOYALTY_COOKIE, { path: '/api/client' });
   res.status(204).end();
+}));
+
+// Points and purchase history of the customer known on this device (phone number, no account).
+clientLoyaltyRouter.get('/loyalty/history', asyncHandler((req, res) => {
+  const id = currentCustomerId(req) ?? loyaltyCustomerId(req);
+  res.set('Cache-Control', 'no-store');
+  if (!id) {
+    res.json({ known: false });
+    return;
+  }
+  const sales = db
+    .prepare("SELECT id, ticket_number, completed_at, total_mil, table_name FROM pos_sales WHERE customer_id = ? AND status = 'completed' ORDER BY completed_at DESC LIMIT 60")
+    .all(id) as { id: string; ticket_number: string | null; completed_at: string; total_mil: number; table_name: string | null }[];
+  const lines = db.prepare(
+    "SELECT l.display_name AS name, l.quantity AS qty FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id WHERE o.sale_id = ? AND l.status = 'active' AND o.status = 'validated'"
+  );
+  const points = db.prepare("SELECT COALESCE(SUM(points), 0) AS p FROM loyalty_ledger WHERE customer_id = ? AND sale_id = ? AND type = 'earn'");
+  res.json({
+    known: true,
+    card: card(id),
+    purchases: sales.map((s) => ({
+      id: s.id,
+      ticketNumber: s.ticket_number,
+      at: s.completed_at,
+      totalMil: s.total_mil,
+      tableName: s.table_name,
+      items: (lines.all(s.id) as { name: string; qty: number }[]).map((l) => `${l.qty} × ${l.name}`),
+      pointsEarned: (points.get(id, s.id) as { p: number }).p,
+    })),
+  });
 }));

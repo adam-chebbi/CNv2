@@ -210,7 +210,7 @@ export const ReservationsPage: React.FC = () => {
               <li key={r.id} className="py-2 flex flex-wrap items-center gap-3 text-sm">
                 <span className="w-14 font-bold tabular-nums">{r.time}</span>
                 <span className="flex-1 min-w-[160px]">
-                  {r.name} · {r.people} pers. {r.tableName && <span className="text-gray-500">· {r.tableName}</span>}
+                  {r.name} · {r.people} pers. {r.tableName && <span className="text-gray-500">· {r.tableName}</span>}{!r.tableName && r.requestedTableName && <span className="text-gray-500">· table souhaitée : {r.requestedTableName}</span>}
                   {r.comment && <span className="block text-xs text-gray-500">« {r.comment} »</span>}
                 </span>
                 <Badge tone={TONE[r.status]}>{RESERVATION_LABELS[r.status]}</Badge>
