@@ -169,3 +169,7 @@
   .app-content button:not(.min-h-0), .app-content select, .app-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) { min-height: 44px; }
   .app-content input[type="checkbox"], .app-content input[type="radio"] { width: 20px; height: 20px; }
 }
+
+/* Horizontal strips (studio spaces) scroll without a visible bar. */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

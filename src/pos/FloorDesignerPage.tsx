@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, AppWindow, Armchair, Plus, Pencil, Box, BrickWall, Columns3, Copy, DoorOpen, Footprints, Frame, History, Image as ImageIcon, Library, PenTool, Redo2, RotateCw, Save, SquareDashed, Sprout, Store, Trash2, Undo2, Upload, Wine } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, AppWindow, ArrowLeft, Armchair, LayoutGrid, Maximize2, Plus, Pencil, SlidersHorizontal, X, Box, BrickWall, Columns3, Copy, DoorOpen, Footprints, Frame, History, Image as ImageIcon, Library, PenTool, Redo2, RotateCw, Save, SquareDashed, Sprout, Store, Trash2, Undo2, Upload, Wine } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { CDN_MODELS, clamp, DEFAULT_GEOMETRY, ELEMENT_DEFAULTS, ELEMENT_KINDS, fitArea, layoutWarnings, MATERIALS, type AreaGeometry, type ElementKind, type FloorElement, type PlanTable } from '../data/floorScene';
 import { usePosEvents } from '../hooks/usePosEvents';
@@ -47,6 +48,21 @@ export const FloorDesignerPage: React.FC = () => {
   const [selection, setSelection] = useState<Selection>(null);
   const [view, setView] = useState<'2d' | '3d'>('2d');
   const [tab, setTab] = useState<'plan' | 'versions' | 'library'>(canEdit ? 'plan' : 'library');
+  // Full-screen studio (CMS-like): opens by itself; catalogue and properties become drawers on
+  // phones and tablets.
+  const [studio, setStudio] = useState(canEdit);
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [rightOpen, setRightOpen] = useState(false);
+  const [areaFormOpen, setAreaFormOpen] = useState(false);
+  // The page behind the studio does not scroll.
+  useEffect(() => {
+    if (!(studio && tab === 'plan')) return;
+    const prev = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.documentElement.style.overflow = prev;
+    };
+  }, [studio, tab]);
   // The designer is the only place that creates, moves and resizes tables (and creates the spaces).
   const [tableForm, setTableForm] = useState<'new' | string | null>(null);
   const [newArea, setNewArea] = useState('');
@@ -301,7 +317,7 @@ export const FloorDesignerPage: React.FC = () => {
       <div className="flex flex-wrap gap-2">
         {canEdit && (
           <>
-            <TabBtn active={tab === 'plan'} onClick={() => setTab('plan')} icon={<PenTool size={15} />} label="Plan" />
+            <TabBtn active={tab === 'plan'} onClick={() => { setTab('plan'); setStudio(true); }} icon={<PenTool size={15} />} label="Plan" />
             <TabBtn active={tab === 'versions'} onClick={() => setTab('versions')} icon={<History size={15} />} label="Versions" />
           </>
         )}
@@ -324,105 +340,166 @@ export const FloorDesignerPage: React.FC = () => {
           }}
         />
       )}
-      {tab === 'plan' && canEdit && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-              {areas.map((a) => (
-                <button key={a.id} onClick={() => switchArea(a.id)} className={cx('px-4 min-h-[40px] rounded-full text-sm font-semibold border', a.id === areaId ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200 bg-white')}>
-                  {a.name}
-                </button>
-              ))}
-              <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await posApi.createArea(newArea.trim()); setNewArea(''); await floor.reload(); switchArea(r.id); }); }}>
-                <input className={cx(inputCls, 'w-36 min-h-[40px] py-1')} placeholder="Nouvel espace" aria-label="Nom du nouvel espace" value={newArea} onChange={(e) => setNewArea(e.target.value)} />
-                <Btn size="sm" type="submit" disabled={!newArea.trim()} aria-label="Ajouter l’espace" title="Ajouter l’espace"><Plus size={14} /></Btn>
-              </form>
-              {areaId && (
-                <Btn size="sm" disabled={dirty} title={dirty ? 'Enregistrez d’abord le plan' : 'Ajouter une table au centre du plan'} onClick={() => setTableForm('new')}>
-                  <Plus size={14} /> Table
-                </Btn>
-              )}
-              <span className="flex-1" />
-              {dirty && <Badge tone="amber">Modifications non enregistrées</Badge>}
-              <Btn variant="primary" busy={busy} disabled={!dirty} onClick={() => save()}>
-                <Save size={15} /> Enregistrer
-              </Btn>
+      {tab === 'plan' && canEdit && !studio && (
+        <Card>
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><Maximize2 size={22} /></span>
+            <div className="flex-1 min-w-[220px]">
+              <p className="font-semibold text-gray-900">Studio du plan de salle</p>
+              <p className="text-sm text-gray-600">Plein écran : catalogue à gauche, plan au centre, propriétés à droite. S’adapte au téléphone, à la tablette et à l’ordinateur.</p>
+            </div>
+            <Btn variant="primary" onClick={() => setStudio(true)}><Maximize2 size={15} /> Ouvrir le studio</Btn>
           </div>
-          {areas.length === 0 && (
-            <Card>
-              <Empty>Créez d’abord un espace (salle, terrasse…) ci-dessus.</Empty>
-            </Card>
-          )}
-          {draft && (
-            <div className="grid xl:grid-cols-[1fr_320px] gap-4 items-start">
-              <Card>
-                <Palette assets={lib} thumbs={thumbs} onAdd={(d) => void onDropItem(d, { x: draft.geometry.widthCm / 2, y: draft.geometry.depthCm / 2 }, selection)} />
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Btn size="sm" variant="ghost" disabled={past.current.length === 0} onClick={undo} aria-label="Annuler" title="Annuler (Ctrl+Z)">
-                    <Undo2 size={15} />
-                  </Btn>
-                  <Btn size="sm" variant="ghost" disabled={future.current.length === 0} onClick={redo} aria-label="Rétablir" title="Rétablir (Ctrl+Y)">
-                    <Redo2 size={15} />
-                  </Btn>
-                  {busy && <span className="text-xs text-gray-500">Import en cours…</span>}
-                  <span className="flex-1" />
-                  <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold">
-                    {(['2d', '3d'] as const).map((v) => (
-                      <button key={v} onClick={() => setView(v)} className={cx('px-3 py-1.5', view === v ? 'bg-emerald-600 text-white' : 'text-gray-700')}>
-                        {v.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
+        </Card>
+      )}
+      {tab === 'plan' && canEdit && studio &&
+        createPortal(
+          <div className="fixed inset-0 z-[40] flex h-[100dvh] flex-col bg-gray-100 text-gray-800" role="region" aria-label="Studio du plan de salle">
+            {/* Top bar */}
+            <header className="shrink-0 flex items-center gap-2 h-14 px-2 sm:px-3 bg-white border-b border-gray-200">
+              <Btn size="sm" variant="ghost" onClick={() => { if (!dirty || window.confirm('Quitter sans enregistrer les modifications ?')) setStudio(false); }} aria-label="Quitter le studio" title="Quitter le studio">
+                <ArrowLeft size={17} /> <span className="hidden sm:inline">Quitter</span>
+              </Btn>
+              <span className="hidden md:inline font-bold text-gray-900 pr-2 border-r border-gray-200">Concepteur</span>
+              <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {areas.map((a) => (
+                  <button key={a.id} onClick={() => switchArea(a.id)} className={cx('shrink-0 px-3.5 min-h-[36px] rounded-full text-sm font-semibold border', a.id === areaId ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200 bg-white text-gray-700')}>
+                    {a.name}
+                  </button>
+                ))}
+                <div className="relative shrink-0">
+                  <Btn size="sm" variant="ghost" onClick={() => setAreaFormOpen((o) => !o)} aria-label="Nouvel espace" title="Nouvel espace"><Plus size={15} /> <span className="hidden xl:inline">Espace</span></Btn>
                 </div>
-                {view === '2d' ? (
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Btn size="sm" variant="ghost" disabled={past.current.length === 0} onClick={undo} aria-label="Annuler" title="Annuler (Ctrl+Z)"><Undo2 size={16} /></Btn>
+                <Btn size="sm" variant="ghost" disabled={future.current.length === 0} onClick={redo} aria-label="Rétablir" title="Rétablir (Ctrl+Y)"><Redo2 size={16} /></Btn>
+                <div className="hidden sm:flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold">
+                  {(['2d', '3d'] as const).map((v) => (
+                    <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={cx('px-3 py-2', view === v ? 'bg-emerald-600 text-white' : 'text-gray-700 bg-white')}>
+                      {v.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                {areaId && (
+                  <Btn size="sm" disabled={dirty} title={dirty ? 'Enregistrez d’abord le plan' : 'Ajouter une table au centre du plan'} onClick={() => setTableForm('new')}>
+                    <Plus size={15} /> <span className="hidden md:inline">Table</span>
+                  </Btn>
+                )}
+                <Btn size="sm" variant="primary" busy={busy} disabled={!dirty} onClick={() => save()} title={dirty ? 'Enregistrer le plan' : 'Aucune modification'}>
+                  <Save size={15} /> <span className="hidden sm:inline">{dirty ? 'Enregistrer' : 'Enregistré'}</span>
+                </Btn>
+              </div>
+            </header>
+            {areaFormOpen && (
+              <form className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 bg-white border-b border-gray-200" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await posApi.createArea(newArea.trim()); setNewArea(''); setAreaFormOpen(false); await floor.reload(); switchArea(r.id); }); }}>
+                <input autoFocus className={cx(inputCls, 'w-56 min-h-[40px] py-1')} placeholder="Nom du nouvel espace (salle, terrasse…)" aria-label="Nom du nouvel espace" value={newArea} onChange={(e) => setNewArea(e.target.value)} />
+                <Btn size="sm" type="submit" variant="primary" disabled={!newArea.trim()}>Créer l’espace</Btn>
+                <Btn size="sm" variant="ghost" onClick={() => setAreaFormOpen(false)}>Annuler</Btn>
+              </form>
+            )}
+            <ErrorNote message={error ?? floor.error ?? assets.error} onClose={() => setError(null)} />
+
+            <div className="flex-1 min-h-0 flex relative">
+              {/* Catalogue: sidebar on large screens, drawer elsewhere */}
+              {leftOpen && <div className="lg:hidden absolute inset-0 z-20 bg-black/30" onClick={() => setLeftOpen(false)} aria-hidden />}
+              <aside
+                aria-label="Catalogue"
+                className={cx(
+                  'bg-white border-r border-gray-200 overflow-y-auto p-3 w-[300px] max-w-[85vw] shrink-0',
+                  'lg:static lg:block lg:translate-x-0',
+                  'absolute inset-y-0 left-0 z-30 transition-transform duration-200',
+                  leftOpen ? 'translate-x-0 shadow-xl' : '-translate-x-full lg:shadow-none'
+                )}
+              >
+                <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Catalogue</p>
+                {draft && <Palette vertical assets={lib} thumbs={thumbs} onAdd={(d) => { void onDropItem(d, { x: draft.geometry.widthCm / 2, y: draft.geometry.depthCm / 2 }, selection); setLeftOpen(false); }} />}
+              </aside>
+
+              {/* Plan */}
+              <main className="flex-1 min-w-0 relative p-2 sm:p-3">
+                {areas.length === 0 ? (
+                  <div className="h-full flex items-center justify-center">
+                    <Card className="max-w-sm text-center">
+                      <p className="text-sm text-gray-600">Créez d’abord un espace (salle, terrasse…).</p>
+                      <Btn variant="primary" onClick={() => setAreaFormOpen(true)}><Plus size={15} /> Nouvel espace</Btn>
+                    </Card>
+                  </div>
+                ) : !draft ? (
+                  <Loading />
+                ) : view === '2d' ? (
                   <FloorCanvas2D
-                    className="h-[64vh] min-h-[380px]"
+                    className="h-full w-full rounded-2xl bg-white shadow-sm"
                     geometry={draft.geometry}
                     tables={draft.tables}
                     elements={draft.elements}
                     assets={lib}
                     editable
                     selection={selection}
-                    onSelect={setSelection}
+                    onSelect={(sel) => { setSelection(sel); if (sel) setRightOpen(true); }}
                     onDropItem={onDropItem}
                     modelThumbs={thumbs}
                     onMove={(s, x, y) => (s.type === 'table' ? setTable(s.id, { x, y }) : setElement(s.id, { x, y }))}
                   />
                 ) : (
                   <Suspense fallback={<Loading />}>
-                    <FloorScene3D className="h-[64vh] min-h-[380px]" geometry={draft.geometry} tables={draft.tables} elements={draft.elements} assets={lib} onTable={(id) => { setSelection({ type: 'table', id }); setView('2d'); }} onDropItem={onDropItem} />
+                    <FloorScene3D className="h-full w-full !rounded-2xl shadow-sm" geometry={draft.geometry} tables={draft.tables} elements={draft.elements} assets={lib} onTable={(id) => { setSelection({ type: 'table', id }); setView('2d'); setRightOpen(true); }} onDropItem={onDropItem} />
                   </Suspense>
                 )}
-                <p className="text-[11px] text-gray-500">
-                  Glissez un élément, un objet 3D ou une matière sur le plan (2D ou 3D), ou déposez vos fichiers .glb et images depuis l’ordinateur · flèches : ajuster (Maj = 1 cm) · R : pivoter · Suppr : retirer · Ctrl+D : dupliquer · Ctrl+Z / Ctrl+Y : annuler / rétablir
-                </p>
                 {warnings.length > 0 && (
-                  <div className="rounded-lg bg-amber-50 text-amber-900 text-xs p-2 space-y-0.5">
-                    {warnings.slice(0, 6).map((w) => (
+                  <div className="absolute left-4 bottom-4 max-w-[min(420px,calc(100%-2rem))] rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs p-2.5 space-y-0.5 shadow-sm">
+                    {warnings.slice(0, 4).map((w) => (
                       <p key={`${w.a}-${w.b}`} className="flex items-center gap-1.5">
                         <AlertTriangle size={12} /> {w.kind === 'overlap' ? `Tables ${w.a} et ${w.b} se chevauchent` : `Passage de ${w.gapCm} cm entre ${w.a} et ${w.b} (80 cm conseillés)`}
                       </p>
                     ))}
                     {warnings.some((w) => w.kind === 'overlap') && (
-                      <Btn size="sm" variant="ghost" busy={busy} disabled={!dirty} onClick={() => save(true)}>
-                        Enregistrer quand même
-                      </Btn>
+                      <Btn size="sm" variant="ghost" busy={busy} disabled={!dirty} onClick={() => save(true)}>Enregistrer quand même</Btn>
                     )}
                   </div>
                 )}
-              </Card>
-              <div className="space-y-4">
-                {selectedElement ? (
+                {/* Phone and tablet: catalogue, properties and 2D / 3D at hand */}
+                <div className="lg:hidden absolute right-4 bottom-4 flex flex-col gap-2">
+                  <button type="button" onClick={() => setLeftOpen(true)} className="w-12 h-12 rounded-full bg-gray-900 text-white shadow-lg flex items-center justify-center" aria-label="Ouvrir le catalogue"><LayoutGrid size={19} /></button>
+                  <button type="button" onClick={() => setRightOpen(true)} className="w-12 h-12 rounded-full bg-white border border-gray-200 shadow-lg flex items-center justify-center" aria-label="Ouvrir les propriétés"><SlidersHorizontal size={19} /></button>
+                  <button type="button" onClick={() => setView(view === '2d' ? '3d' : '2d')} className="sm:hidden w-12 h-12 rounded-full bg-white border border-gray-200 shadow-lg text-xs font-bold" aria-label="Basculer 2D / 3D">{view === '2d' ? '3D' : '2D'}</button>
+                </div>
+              </main>
+
+              {/* Properties: sidebar on large screens, bottom sheet elsewhere */}
+              {rightOpen && <div className="lg:hidden absolute inset-0 z-20 bg-black/30" onClick={() => setRightOpen(false)} aria-hidden />}
+              <aside
+                aria-label="Propriétés"
+                className={cx(
+                  'bg-gray-50 border-l border-gray-200 overflow-y-auto p-3 space-y-3',
+                  'lg:static lg:block lg:w-[340px] lg:shrink-0 lg:max-h-none lg:rounded-none lg:translate-y-0',
+                  'absolute inset-x-0 bottom-0 z-30 max-h-[70%] rounded-t-3xl shadow-2xl transition-transform duration-200',
+                  rightOpen ? 'translate-y-0' : 'translate-y-full lg:shadow-none'
+                )}
+              >
+                <div className="lg:hidden flex items-center justify-between">
+                  <span className="mx-auto h-1.5 w-12 rounded-full bg-gray-300" aria-hidden />
+                  <button type="button" onClick={() => setRightOpen(false)} className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-200" aria-label="Fermer les propriétés"><X size={17} /></button>
+                </div>
+                {draft && (selectedElement ? (
                   <ElementPanel el={selectedElement} assets={lib} onChange={(p) => setElement(selectedElement.id, p)} onRotate={rotateSelected} onDuplicate={duplicateSelected} onRemove={removeSelected} />
                 ) : selectedTable ? (
                   <TablePanel t={selectedTable} assets={lib} onChange={(p) => setTable(selectedTable.id, p)} onRotate={rotateSelected} onIdentity={dirty ? undefined : () => setTableForm(selectedTable.id)} />
                 ) : (
                   <AreaPanel geometry={draft.geometry} assets={lib} onChange={(g) => update((d) => ({ ...d, geometry: { ...d.geometry, ...g } }))} onUploaded={() => void assets.reload()} />
-                )}
-              </div>
+                ))}
+              </aside>
             </div>
-          )}
-        </>
-      )}
+
+            {/* Status bar */}
+            <footer className="hidden md:flex shrink-0 items-center gap-4 h-8 px-3 bg-white border-t border-gray-200 text-[11px] text-gray-500">
+              <span>{selectedTable ? `Table ${selectedTable.name}` : selectedElement ? 'Élément sélectionné' : 'Aucune sélection'}</span>
+              <span className="flex-1 truncate">Glisser-déposer depuis le catalogue ou l’ordinateur · flèches : ajuster (Maj = 1 cm) · R : pivoter · Suppr : retirer · Ctrl+D : dupliquer · Ctrl+Z / Ctrl+Y</span>
+              <span>{dirty ? 'Modifications non enregistrées' : 'Plan enregistré'}</span>
+            </footer>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
@@ -787,27 +864,27 @@ const Tile: React.FC<{ data: Exclude<DropData, { kind: 'files' }>; label: string
     {...dragProps(data)}
     onClick={() => onAdd(data)}
     title={`${label} — glisser sur le plan ou cliquer`}
-    className="shrink-0 w-[76px] rounded-xl border border-gray-200 bg-white p-1.5 flex flex-col items-center gap-1 hover:border-emerald-400 active:scale-[0.97] cursor-grab"
+    className="shrink-0 w-[76px] max-w-full rounded-xl border border-gray-200 bg-white p-1.5 flex flex-col items-center gap-1 hover:border-emerald-400 active:scale-[0.97] cursor-grab"
   >
     <span className="w-12 h-12 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden">{children}</span>
     <span className="text-[11px] leading-tight text-center text-gray-700 line-clamp-2">{label}</span>
   </button>
 );
 
-const Palette: React.FC<{ assets: FloorAsset[]; thumbs: Record<string, string>; onAdd: (d: DropData) => void }> = ({ assets, thumbs, onAdd }) => {
+const Palette: React.FC<{ assets: FloorAsset[]; thumbs: Record<string, string>; onAdd: (d: DropData) => void; vertical?: boolean }> = ({ assets, thumbs, onAdd, vertical }) => {
   const [group, setGroup] = useState<'elements' | 'models' | 'materials'>('elements');
   const models = [...CDN_MODELS.map((m) => ({ id: `cdn:${m.key}`, name: m.label })), ...assets.filter((a) => a.kind === 'model').map((a) => ({ id: a.id, name: a.name }))];
   const materials = [...MATERIALS.map((m) => m.key), ...assets.filter((a) => a.kind === 'texture').map((a) => `asset:${a.id}`)].map((key) => resolveMaterial(key, assets));
   return (
     <div className="space-y-2">
-      <div className="flex gap-1 text-xs font-semibold">
+      <div className={cx('flex gap-1 text-xs font-semibold', vertical && 'flex-wrap')}>
         {([['elements', 'Éléments'], ['models', `Objets 3D (${models.length})`], ['materials', `Matières (${materials.length})`]] as const).map(([id, label]) => (
           <button key={id} onClick={() => setGroup(id)} className={cx('px-3 py-1.5 rounded-lg border', group === id ? 'bg-gray-900 text-white border-gray-900' : 'bg-white border-gray-200 text-gray-700')}>
             {label}
           </button>
         ))}
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className={vertical ? 'grid grid-cols-3 gap-1.5' : 'flex gap-1.5 overflow-x-auto pb-1'}>
         {group === 'elements' &&
           ELEMENT_KINDS.map((k) => {
             const Icon = KIND_ICON[k];
