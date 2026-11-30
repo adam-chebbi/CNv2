@@ -8,6 +8,8 @@ import { tunisClock } from '../../src/data/pricing.js';
 import { tunisDayRange, waiterStats } from './team.js';
 import { depreciationBetween } from './equipment.js';
 import { POS_LINE_SOURCE } from '../lib/stockConsumption.js';
+import { revenueBetween, topProductsBetween } from '../lib/revenue.js';
+import { giveawaysBetween } from '../lib/giveaways.js';
 
 // Fiche de consommation des matières (cahier des charges §14.5): what the sales should have used
 // according to the recipes (theoretical), next to losses, adjustments and inventory differences
@@ -94,6 +96,8 @@ posReportsRouter.get('/reports/consumption', requireAnyPermission('reports:view'
       lossCostMil: rows.reduce((s, r) => s + r.lossCostMil, 0),
       inventoryGapValueMil: rows.reduce((s, r) => s + r.inventoryGapValueMil, 0),
     },
+    // Offered to customers, staff consumption, losses: three separate totals (as in the Rapport Z).
+    giveaways: giveawaysBetween(start, end),
   });
 }));
 
@@ -119,12 +123,11 @@ posReportsRouter.get('/dashboard', requireAnyPermission('dashboard:view', 'repor
   const sales = db
     .prepare("SELECT id, total_mil, visit_id, ticket_discounts_json FROM pos_sales WHERE status = 'completed' AND completed_at >= ? AND completed_at < ?")
     .all(start, end) as SaleAgg[];
-  const adjustments = (db.prepare('SELECT COALESCE(SUM(amount_mil), 0) AS a FROM sale_adjustments WHERE created_at >= ? AND created_at < ?').get(start, end) as { a: number }).a;
-  const registerRevenue = sumBy(sales, (s) => s.total_mil) - adjustments;
-  // Sales entered or imported in the V1 screens (days the register did not cover).
-  const manualRevenue = toMillimes(
-    (db.prepare("SELECT COALESCE(SUM(total_amount), 0) AS t FROM sales_transactions WHERE status = 'Payé' AND date >= ? AND date <= ?").get(from, to) as { t: number }).t
-  );
+  // The one revenue function: till tickets minus avoirs, plus manual sales only on days the till did not cover.
+  const rev = revenueBetween(from, to).totals;
+  const adjustments = rev.creditNotesMil;
+  const registerRevenue = rev.registerMil;
+  const manualRevenue = rev.manualMil;
 
   const payments = db.prepare('SELECT method, kind, SUM(amount_mil) AS total FROM pos_payments WHERE created_at >= ? AND created_at < ? GROUP BY method, kind').all(start, end) as {
     method: string;
@@ -183,7 +186,7 @@ posReportsRouter.get('/dashboard', requireAnyPermission('dashboard:view', 'repor
       openBillsDueMil: openBills.due,
       openSessions: count("SELECT COUNT(*) AS n FROM cash_sessions WHERE status = 'open'"),
     },
-    revenue: { registerMil: registerRevenue, manualMil: manualRevenue, totalMil: registerRevenue + manualRevenue, creditNotesMil: adjustments },
+    revenue: { registerMil: registerRevenue, manualMil: manualRevenue, totalMil: registerRevenue + manualRevenue, creditNotesMil: adjustments, ignoredManualMil: rev.ignoredManualMil },
     tickets: sales.length,
     averageTicketMil: sales.length ? Math.round(registerRevenue / sales.length) : 0,
     covers,
@@ -196,7 +199,6 @@ posReportsRouter.get('/dashboard', requireAnyPermission('dashboard:view', 'repor
       count: sessions.length,
       totalDifferenceMil: sumBy(sessions, (s) => s.difference_mil ?? 0),
       withDifference: sessions.filter((s) => (s.difference_mil ?? 0) !== 0).length,
-      list: sessions.map((s) => ({ id: s.id, openedAt: s.opened_at, openedBy: s.opened_by, status: s.status, differenceMil: s.difference_mil })),
     },
     discounts,
     cancellations: Object.fromEntries(cancellations.map((c) => [c.status, { count: c.n, amountMil: c.amount }])),
@@ -309,4 +311,81 @@ posReportsRouter.get('/journal', requireAnyPermission('activity_log:view'), asyn
     })),
     modules: (db.prepare('SELECT DISTINCT module AS m FROM activity_log ORDER BY 1').all() as { m: string }[]).map((r) => r.m),
   });
+}));
+
+// --- Chiffre d'affaires (one function for every screen) and the day's closings -----------------------
+
+posReportsRouter.get('/reports/revenue', requireAnyPermission('reports:view', 'dashboard:view', 'sales:view', 'sales:cash_check'), asyncHandler((req, res) => {
+  const q = z.object({ from: date, to: date }).parse(req.query);
+  res.json(revenueBetween(q.from, q.to));
+}));
+
+// Calcul du quotidien, read-only: the closed cash sessions grouped by day and service, with the
+// takings by mode (TPE, ticket resto, espèces, ardoise) and the gap counted at closing. Days the till
+// did not cover are flagged so the "jour sans caisse" entry can be offered for them only.
+posReportsRouter.get('/reports/daily-closings', requireAnyPermission('sales:cash_check', 'reports:view', 'pos:history'), asyncHandler((req, res) => {
+  const q = z.object({ from: date, to: date }).parse(req.query);
+  const [start, end] = tunisDayRange(q.from, q.to);
+  const sessions = db
+    .prepare(
+      `SELECT s.id, s.status, s.opened_at, s.opened_by, s.closed_at, s.closed_by, s.opening_float_mil, s.expected_cash_mil, s.counted_cash_mil, s.difference_mil, s.closing_comment, r.name AS register_name
+       FROM cash_sessions s LEFT JOIN cash_registers r ON r.id = s.register_id
+       WHERE s.opened_at >= ? AND s.opened_at < ? ORDER BY s.opened_at`
+    )
+    .all(start, end) as {
+    id: string; status: string; opened_at: string; opened_by: string; closed_at: string | null; closed_by: string | null; opening_float_mil: number;
+    expected_cash_mil: number | null; counted_cash_mil: number | null; difference_mil: number | null; closing_comment: string | null; register_name: string | null;
+  }[];
+  const byMethod = db.prepare('SELECT method, SUM(amount_mil) AS a FROM pos_payments WHERE session_id = ? GROUP BY method');
+  const movements = db.prepare("SELECT COALESCE(SUM(CASE WHEN type = 'in' THEN amount_mil ELSE -amount_mil END), 0) AS m FROM cash_movements WHERE session_id = ?");
+  const tickets = db.prepare("SELECT COUNT(*) AS n FROM pos_sales WHERE session_id = ? AND status = 'completed'");
+  const revenue = revenueBetween(q.from, q.to);
+  const days = revenue.days.map((d) => ({ date: d.date, covered: d.covered, totalMil: d.totalMil, manualMil: d.manualMil, ignoredManualMil: d.ignoredManualMil, services: [] as unknown[] }));
+  const dayOf = (iso: string) => tunisClock(new Date(iso)).date;
+  sessions.forEach((s) => {
+    const m: Record<string, number> = { cash: 0, card: 0, voucher: 0, credit: 0 };
+    (byMethod.all(s.id) as { method: string; a: number }[]).forEach((r) => (m[r.method] = (m[r.method] ?? 0) + r.a));
+    const opened = tunisClock(new Date(s.opened_at));
+    const day = days.find((d) => d.date === dayOf(s.opened_at));
+    day?.services.push({
+      id: s.id,
+      status: s.status,
+      service: opened.time < '15:00' ? 'Matin' : 'Soir',
+      register: s.register_name,
+      openedAt: s.opened_at,
+      openedBy: s.opened_by,
+      closedAt: s.closed_at,
+      closedBy: s.closed_by,
+      tickets: (tickets.get(s.id) as { n: number }).n,
+      cardMil: m.card,
+      voucherMil: m.voucher,
+      cashMil: m.cash,
+      creditMil: m.credit,
+      movementsMil: (movements.get(s.id) as { m: number }).m,
+      openingFloatMil: s.opening_float_mil,
+      expectedCashMil: s.expected_cash_mil,
+      countedCashMil: s.counted_cash_mil,
+      differenceMil: s.difference_mil,
+      comment: s.closing_comment,
+    });
+  });
+  res.json({ from: q.from, to: q.to, days: days.reverse(), totals: revenue.totals });
+}));
+
+// V1 "Rapport sur les ventes" / "Rapport mensuel": the same figures as the Pilotage, by month.
+posReportsRouter.get('/reports/revenue-months', requireAnyPermission('reports:view', 'dashboard:view'), asyncHandler((req, res) => {
+  const q = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), months: z.coerce.number().int().min(1).max(24).default(6) }).parse(req.query);
+  const [y, m] = q.month.split('-').map(Number);
+  const monthStart = (offset: number) => {
+    const d = new Date(Date.UTC(y, m - 1 - offset, 1));
+    return d.toISOString().slice(0, 10);
+  };
+  const monthEnd = (offset: number) => new Date(Date.UTC(y, m - offset, 0)).toISOString().slice(0, 10);
+  const months = Array.from({ length: q.months }, (_, i) => q.months - 1 - i).map((offset) => {
+    const r = revenueBetween(monthStart(offset), monthEnd(offset)).totals;
+    return { month: monthStart(offset).slice(0, 7), ...r };
+  });
+  const current = months[months.length - 1];
+  const refunds = (db.prepare("SELECT COUNT(*) AS n FROM sale_adjustments WHERE created_at >= ? AND created_at < ?").get(...tunisDayRange(monthStart(0), monthEnd(0))) as { n: number }).n;
+  res.json({ months, current, previous: months[months.length - 2] ?? null, creditNotes: refunds, topProducts: topProductsBetween(monthStart(0), monthEnd(0), 10) });
 }));

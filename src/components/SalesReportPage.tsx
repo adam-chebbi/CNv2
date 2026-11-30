@@ -10,9 +10,6 @@ import {
   getMonthlySeries,
   formatPeriodShort,
   formatPeriodLabel,
-  computeSalesMetrics,
-  computeTopProducts,
-  computeSalesByPaymentMethod,
   computeLowMarginProducts,
   computeGlobalAlerts,
 } from '../data/reportsModel';
@@ -29,6 +26,7 @@ import {
   formatInt,
   useReportPeriodParam,
 } from './reportShared';
+import { dt, METHOD_LABELS, useRevenueMonths, type MonthRevenue } from '../data/serverRevenue';
 
 interface SalesReportPageProps {
   transactions: SaleTransaction[];
@@ -44,12 +42,26 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = ({ transactions, 
   const [period, setPeriod] = useReportPeriodParam();
   const previousPeriod = getPreviousPeriod(period);
 
-  const metrics = useMemo(() => computeSalesMetrics(transactions, period), [transactions, period]);
-  const previousMetrics = useMemo(() => computeSalesMetrics(transactions, previousPeriod), [transactions, previousPeriod]);
-  const topProducts = useMemo(() => computeTopProducts(transactions, period, 10), [transactions, period]);
-  const byPayment = useMemo(() => computeSalesByPaymentMethod(transactions, period), [transactions, period]);
+  // Same revenue as the Pilotage: till tickets net of avoirs, plus manual sales on days without a till.
+  const server = useRevenueMonths(period, 6).data;
+  const toMetrics = (m: MonthRevenue | null | undefined) => {
+    const tickets = m ? m.tickets : 0;
+    const revenue = m ? dt(m.totalMil) : 0;
+    return { revenue, ticketCount: tickets, averageTicket: m && tickets > 0 ? dt(m.registerMil) / tickets : 0, refundedAmount: m ? dt(m.creditNotesMil) : 0 };
+  };
+  const metrics = toMetrics(server?.current);
+  const previousMetrics = toMetrics(server?.previous);
+  const topProducts = (server?.topProducts ?? []).map((p) => ({ name: p.name, qty: p.qty, revenue: dt(p.revenueMil) }));
+  const byPayment = server
+    ? (Object.keys(METHOD_LABELS) as (keyof typeof METHOD_LABELS)[])
+        .map((k) => ({ method: METHOD_LABELS[k], amount: dt(server.current.byMethod[k]), count: 0 }))
+        .filter((p) => p.amount !== 0)
+        .sort((a, b) => b.amount - a.amount)
+    : [];
   const lowMarginProducts = useMemo(() => computeLowMarginProducts(articles, stockProducts, subRecipes, 8), [articles, stockProducts, subRecipes]);
-  const series = useMemo(() => getMonthlySeries(period, 6).map((p) => ({ label: formatPeriodShort(p), value: computeSalesMetrics(transactions, p).revenue })), [transactions, period]);
+  const series = useMemo(() => getMonthlySeries(period, 6).map((p, i) => ({ label: formatPeriodShort(p), value: server ? dt(server.months[i]?.totalMil ?? 0) : 0 })), [server, period]);
+  void transactions;
+  void previousPeriod;
 
   const alerts = useMemo(
     () =>
@@ -68,7 +80,7 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = ({ transactions, 
         { label: "Chiffre d'affaires", value: formatAmount(metrics.revenue), caption: `${previousMetrics.revenue > 0 ? formatPercent((metrics.revenue - previousMetrics.revenue) / previousMetrics.revenue) : '—'} vs mois préc.` },
         { label: 'Nombre de tickets', value: formatInt(metrics.ticketCount) },
         { label: 'Panier moyen', value: formatAmount(metrics.averageTicket) },
-        { label: 'Montant remboursé', value: formatAmount(metrics.refundedAmount) },
+        { label: 'Avoirs / remboursements', value: formatAmount(metrics.refundedAmount) },
       ],
       tables: [
         {
@@ -85,9 +97,9 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = ({ transactions, 
         },
         {
           heading: 'Répartition par mode de règlement',
-          columns: ['Mode de règlement', 'Nombre de tickets', 'Montant', '% du CA'],
-          rows: byPayment.map((p) => [p.method, formatInt(p.count), formatAmount(p.amount), metrics.revenue > 0 ? formatPercent(p.amount / metrics.revenue) : '—']),
-          align: ['left', 'right', 'right', 'right'],
+          columns: ['Mode de règlement', 'Montant', '% du CA'],
+          rows: byPayment.map((p) => [p.method, formatAmount(p.amount), metrics.revenue > 0 ? formatPercent(p.amount / metrics.revenue) : '—']),
+          align: ['left', 'right', 'right'],
         },
         {
           heading: 'Produits à faible marge (sous la cible)',
@@ -98,7 +110,7 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = ({ transactions, 
       ],
       alerts,
       insights: [
-        "Le chiffre d'affaires et le panier moyen ne comptabilisent que les tickets au statut « Payé » (les remboursements sont exclus et indiqués séparément).",
+        "Chiffre d'affaires identique au tableau de bord : tickets de caisse, moins les avoirs, plus les ventes saisies à la main uniquement les jours sans caisse.",
         'Les produits à faible marge sont ceux dont la marge réelle est inférieure à la marge cible définie dans la fiche produit.',
       ],
     });
@@ -120,7 +132,7 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = ({ transactions, 
         <ReportKpiCard label="Chiffre d'affaires" value={formatAmount(metrics.revenue)} icon={Wallet} color="emerald" variation={{ current: metrics.revenue, previous: previousMetrics.revenue }} />
         <ReportKpiCard label="Nombre de tickets" value={formatInt(metrics.ticketCount)} icon={Ticket} color="blue" variation={{ current: metrics.ticketCount, previous: previousMetrics.ticketCount }} />
         <ReportKpiCard label="Panier moyen" value={formatAmount(metrics.averageTicket)} icon={Receipt} color="indigo" variation={{ current: metrics.averageTicket, previous: previousMetrics.averageTicket }} />
-        <ReportKpiCard label="Montant remboursé" value={formatAmount(metrics.refundedAmount)} icon={Undo2} color="red" caption="Tickets remboursés sur la période" />
+        <ReportKpiCard label="Avoirs / remboursements" value={formatAmount(metrics.refundedAmount)} icon={Undo2} color="red" caption="Déjà déduits du chiffre d'affaires" />
       </div>
 
       <ReportSection title="Évolution mensuelle du chiffre d'affaires" description="6 derniers mois, jusqu'à la période sélectionnée.">
@@ -137,9 +149,9 @@ export const SalesReportPage: React.FC<SalesReportPageProps> = ({ transactions, 
         </ReportSection>
         <ReportSection title="Répartition par mode de règlement">
           <ReportTable
-            columns={['Mode', 'Tickets', 'Montant', '% CA']}
-            align={['left', 'right', 'right', 'right']}
-            rows={byPayment.map((p) => [p.method, formatInt(p.count), formatAmount(p.amount), metrics.revenue > 0 ? formatPercent(p.amount / metrics.revenue) : '—'])}
+            columns={['Mode', 'Montant', '% CA']}
+            align={['left', 'right', 'right']}
+            rows={byPayment.map((p) => [p.method, formatAmount(p.amount), metrics.revenue > 0 ? formatPercent(p.amount / metrics.revenue) : '—'])}
           />
         </ReportSection>
       </div>

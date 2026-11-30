@@ -11,6 +11,8 @@ import { hasPermission } from '../lib/posAccess.js';
 import { rule } from '../lib/rules.js';
 import { getOpenSession } from './cashSessions.js';
 import { formatDt } from '../../src/data/money.js';
+import { ensureCustomerForPhone, findCustomerByPhone, normalizeTnPhone } from '../lib/customerLink.js';
+import { balanceOf } from '../lib/loyalty.js';
 
 // Ardoise (crédit client): a regular takes now and pays later. A sale is settled with the payment
 // mode "Ardoise" (pos_payments.method = 'credit'), which charges the customer's account; what the
@@ -27,6 +29,7 @@ interface AccountRow {
   limit_mil: number | null;
   note: string | null;
   archived_at: string | null;
+  customer_id: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -43,7 +46,7 @@ export const getCreditAccount = (id: string): AccountRow => {
   return row;
 };
 
-const serialize = (a: AccountRow) => {
+export const serializeCreditAccount = (a: AccountRow) => {
   const last = db.prepare('SELECT created_at FROM credit_entries WHERE account_id = ? ORDER BY created_at DESC LIMIT 1').get(a.id) as { created_at: string } | undefined;
   const oldestUnpaid = db.prepare("SELECT MIN(created_at) AS d FROM credit_entries WHERE account_id = ? AND kind = 'charge'").get(a.id) as { d: string | null };
   const balance = creditBalanceOf(a.id);
@@ -51,6 +54,7 @@ const serialize = (a: AccountRow) => {
     id: a.id,
     name: a.name,
     phone: a.phone,
+    customerId: a.customer_id,
     limitMil: a.limit_mil,
     note: a.note,
     archived: Boolean(a.archived_at),
@@ -85,7 +89,7 @@ creditRouter.get('/credit-accounts', requireAnyPermission('pos:credit', 'credit:
   const rows = db.prepare(`SELECT * FROM credit_accounts ${q.archived === '1' ? '' : 'WHERE archived_at IS NULL'} ORDER BY name`).all() as AccountRow[];
   const needle = q.q?.toLowerCase().replace(/\s+/g, '');
   const filtered = needle ? rows.filter((r) => r.name.toLowerCase().replace(/\s+/g, '').includes(needle) || (r.phone ?? '').replace(/\s+/g, '').includes(needle)) : rows;
-  res.json(filtered.map(serialize).sort((a, b) => b.balanceMil - a.balanceMil || a.name.localeCompare(b.name)));
+  res.json(filtered.map(serializeCreditAccount).sort((a, b) => b.balanceMil - a.balanceMil || a.name.localeCompare(b.name)));
 }));
 
 const accountSchema = z.object({
@@ -95,22 +99,41 @@ const accountSchema = z.object({
   note: z.string().trim().max(300).nullable().optional(),
 });
 
+// Opening an ardoise looks the customer up by phone first: one customer record per phone, which
+// carries the loyalty points, the ardoise and the bookings together.
+creditRouter.get('/credit-accounts/lookup', requireAnyPermission('pos:credit', 'credit:manage'), asyncHandler((req, res) => {
+  const { phone: raw } = z.object({ phone: z.string().trim().max(30) }).parse(req.query);
+  const phone = normalizeTnPhone(raw);
+  const customer = phone ? findCustomerByPhone(phone) : undefined;
+  const account = customer ? (db.prepare('SELECT * FROM credit_accounts WHERE customer_id = ? AND archived_at IS NULL').get(customer.id) as AccountRow | undefined) : undefined;
+  res.json({
+    valid: Boolean(phone),
+    customer: customer ? { id: customer.id, name: `${customer.first_name} ${customer.last_name}`.trim(), points: balanceOf(customer.id).available, hasAccount: customer.kind === 'account' } : null,
+    account: account ? serializeCreditAccount(account) : null,
+  });
+}));
+
 creditRouter.post('/credit-accounts', requireAnyPermission('pos:credit', 'credit:manage'), asyncHandler((req, res) => {
   const body = accountSchema.parse(req.body);
   const user = req.user!;
-  const phone = body.phone ? body.phone.replace(/\s+/g, '') : null;
+  const typed = body.phone ? body.phone.replace(/\s+/g, '') : null;
+  const phone = normalizeTnPhone(typed) ?? typed;
   if (phone && db.prepare('SELECT 1 FROM credit_accounts WHERE phone = ? AND archived_at IS NULL').get(phone)) {
     throw new ApiError(409, 'Une ardoise existe déjà pour ce numéro.');
+  }
+  const customerId = ensureCustomerForPhone(phone, body.name);
+  if (customerId && db.prepare('SELECT 1 FROM credit_accounts WHERE customer_id = ? AND archived_at IS NULL').get(customerId)) {
+    throw new ApiError(409, 'Ce client a déjà une ardoise.');
   }
   // At the till, the limit is the default one; only the ardoise managers set another.
   const limit = hasPermission(user, 'credit:manage') && body.limitMil !== undefined ? body.limitMil : rule<number>('credit_default_limit') * 1000;
   const id = randomUUID();
   const now = new Date().toISOString();
-  db.prepare('INSERT INTO credit_accounts (id, name, phone, limit_mil, note, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id, body.name, phone, limit, body.note ?? null, user.fullName, now, now
+  db.prepare('INSERT INTO credit_accounts (id, name, phone, limit_mil, note, customer_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id, body.name, phone, limit, body.note ?? null, customerId, user.fullName, now, now
   );
   recordActivity('Caisse', 'Ardoise ouverte', `${body.name}${phone ? ` (${phone})` : ''} — plafond ${limit === null ? 'aucun' : formatDt(limit)}`, user.fullName, { userId: user.id, entityType: 'credit_account', entityId: id });
-  res.status(201).json(serialize(getCreditAccount(id)));
+  res.status(201).json(serializeCreditAccount(getCreditAccount(id)));
 }));
 
 creditRouter.put('/credit-accounts/:id', requireAnyPermission('credit:manage'), asyncHandler((req, res) => {
@@ -133,7 +156,7 @@ creditRouter.put('/credit-accounts/:id', requireAnyPermission('credit:manage'), 
     before: { name: before.name, limitMil: before.limit_mil, archived: Boolean(before.archived_at) },
     after: { name: after.name, limitMil: after.limit_mil, archived: Boolean(after.archived_at) },
   });
-  res.json(serialize(after));
+  res.json(serializeCreditAccount(after));
 }));
 
 creditRouter.get('/credit-accounts/:id', requireAnyPermission('pos:credit', 'credit:manage'), asyncHandler((req, res) => {
@@ -145,7 +168,7 @@ creditRouter.get('/credit-accounts/:id', requireAnyPermission('pos:credit', 'cre
     )
     .all(account.id) as { id: string; kind: 'charge' | 'settlement'; amount_mil: number; sale_id: string | null; ticket_number: string | null; method: string | null; note: string | null; created_by: string; created_at: string }[];
   res.json({
-    ...serialize(account),
+    ...serializeCreditAccount(account),
     entries: entries.map((e) => ({ id: e.id, kind: e.kind, amountMil: e.amount_mil, saleId: e.sale_id, ticketNumber: e.ticket_number, method: e.method, note: e.note, createdBy: e.created_by, createdAt: e.created_at })),
   });
 }));
@@ -185,7 +208,7 @@ creditRouter.post('/credit-accounts/:id/settlements', requireAnyPermission('pos:
     recordActivity('Caisse', 'Ardoise réglée', `${account.name} — ${formatDt(body.amountMil)} (${body.method === 'cash' ? 'espèces' : 'carte'}) — reste ${formatDt(balance - body.amountMil)}`, user.fullName, {
       userId: user.id, entityType: 'credit_account', entityId: account.id, after: { amountMil: body.amountMil, method: body.method },
     });
-    return { status: 201, body: serialize(getCreditAccount(account.id)) };
+    return { status: 201, body: serializeCreditAccount(getCreditAccount(account.id)) };
   });
   emitPosEvent({ type: 'cash.changed' });
 });

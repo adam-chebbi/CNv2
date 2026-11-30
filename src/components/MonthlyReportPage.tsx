@@ -27,7 +27,6 @@ import {
   getPreviousPeriod,
   formatPeriodLabel,
   computeSalesMetrics,
-  computeTopProducts,
   computeLowMarginProducts,
   computePurchasesMetrics,
   computeSupplierPerformance,
@@ -45,6 +44,8 @@ import {
 } from '../data/reportsModel';
 import { generateReportPdf } from '../data/reportPdf';
 import { ReportPeriodNav, ReportKpiCard, ReportSection, ReportTable, ReportAlertsPanel, formatAmount, formatPercent, formatInt, primaryButtonClass, secondaryButtonClass, useReportPeriodParam } from './reportShared';
+import { dt, useRevenueMonths, type MonthRevenue } from '../data/serverRevenue';
+import { DEFAULT_VAT_RATE } from '../data/manualSalesCatalog';
 import { useQueryParam } from '../hooks/useQueryParam';
 
 interface MonthlyReportPageProps {
@@ -96,9 +97,20 @@ export const MonthlyReportPage: React.FC<MonthlyReportPageProps> = ({
   const previousPeriod = getPreviousPeriod(period);
 
   // --- All domain computations, assembled once for the consolidated report ---
-  const sales = useMemo(() => computeSalesMetrics(transactions, period), [transactions, period]);
-  const previousSales = useMemo(() => computeSalesMetrics(transactions, previousPeriod), [transactions, previousPeriod]);
-  const topProducts = useMemo(() => computeTopProducts(transactions, period, 5), [transactions, period]);
+  // Same revenue as the Pilotage (server/lib/revenue.ts): till tickets net of avoirs, plus manual
+  // sales only on the days the till did not cover.
+  const server = useRevenueMonths(period, 2).data;
+  const v1Sales = useMemo(() => computeSalesMetrics(transactions, period), [transactions, period]);
+  const toSales = (m: MonthRevenue | null | undefined) => ({
+    revenue: m ? dt(m.totalMil) : 0,
+    ticketCount: m ? m.tickets : 0,
+    averageTicket: m && m.tickets > 0 ? dt(m.registerMil) / m.tickets : 0,
+    refundedAmount: m ? dt(m.creditNotesMil) : 0,
+    itemsSold: v1Sales.itemsSold,
+  });
+  const sales = toSales(server?.current);
+  const previousSales = toSales(server?.previous);
+  const topProducts = (server?.topProducts ?? []).slice(0, 5).map((p) => ({ name: p.name, qty: p.qty, revenue: dt(p.revenueMil) }));
   const lowMarginProducts = useMemo(() => computeLowMarginProducts(articles, stockProducts, subRecipes, 5), [articles, stockProducts, subRecipes]);
   // Untruncated — only used to feed the alert's *count*, so "X produit(s) sous leur marge cible"
   // reflects the true total even when the table above only ever shows the worst 5.
@@ -117,7 +129,16 @@ export const MonthlyReportPage: React.FC<MonthlyReportPageProps> = ({
 
   const personnelCost = useMemo(() => computePersonnelCost(financialRecords, period), [financialRecords, period]);
 
-  const financialSummary = useMemo(() => computeFinancialSummary(transactions, articles, stockProducts, subRecipes, orders, expenses, financialRecords, period), [transactions, articles, stockProducts, subRecipes, orders, expenses, financialRecords, period]);
+  const v1Financial = useMemo(() => computeFinancialSummary(transactions, articles, stockProducts, subRecipes, orders, expenses, financialRecords, period), [transactions, articles, stockProducts, subRecipes, orders, expenses, financialRecords, period]);
+  // Revenue from the shared function; VAT at the V1 sales' own rate when there are any, else the default rate.
+  const financialSummary = useMemo(() => {
+    const revenue = sales.revenue;
+    const vatShare = v1Financial.revenue > 0 ? v1Financial.vatCollected / v1Financial.revenue : DEFAULT_VAT_RATE / (1 + DEFAULT_VAT_RATE);
+    const vatCollected = revenue * vatShare;
+    const revenueHT = revenue - vatCollected;
+    const grossMargin = revenueHT - v1Financial.cogs;
+    return { ...v1Financial, revenue, vatCollected, revenueHT, grossMargin, estimatedResult: grossMargin - v1Financial.expenses - v1Financial.personnelCost };
+  }, [v1Financial, sales.revenue]);
 
   const taxSummary = useMemo(() => computeTaxSummary(transactions, invoices, period), [transactions, invoices, period]);
 

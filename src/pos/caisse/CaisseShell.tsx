@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { HelpCircle, Maximize, Menu, Minimize, UserRoundCog, Wallet } from 'lucide-react';
+import { Coffee, HelpCircle, Maximize, Menu, Minimize, UserRoundCog, Wallet } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import type { CashSessionDetail } from '../api';
 import { StaffNotifications } from '../StaffNotifications';
+import { StaffConsumptionModal } from '../StaffConsumptionModal';
 import { cx, time } from '../ui';
 
 // Frame of the Caisse: covers the whole screen (100dvh, no page scroll), a 48 px strip on top with
@@ -30,6 +31,7 @@ const sessionLabel = (openedAt: string): string => {
 
 export const CaisseShell: React.FC<{ session: CashSessionDetail | null; onSession: () => void; children: React.ReactNode }> = ({ session, onSession, children }) => {
   const { user, logout } = useAuth();
+  const [staffOpen, setStaffOpen] = useState(false);
   const [isFull, setIsFull] = useState(() => Boolean(document.fullscreenElement));
 
   useEffect(() => {
@@ -89,6 +91,10 @@ export const CaisseShell: React.FC<{ session: CashSessionDetail | null; onSessio
           <Wallet size={16} />
           <span className="hidden sm:inline">{session ? sessionLabel(session.openedAt) : 'Caisse fermée'}</span>
         </button>
+        <button onClick={() => setStaffOpen(true)} className={strip} aria-label="Consommation équipe" title="Consommation équipe (boisson du personnel)">
+          <Coffee size={16} />
+          <span className="hidden lg:inline">Équipe</span>
+        </button>
         <button onClick={() => window.dispatchEvent(new Event('cn:open-help'))} className={strip} aria-label="Aide" title="Comment ça marche">
           <HelpCircle size={18} />
         </button>
@@ -98,6 +104,7 @@ export const CaisseShell: React.FC<{ session: CashSessionDetail | null; onSessio
         </button>
       </header>
       <div className="flex-1 min-h-0 flex flex-col">{children}</div>
+      {staffOpen && <StaffConsumptionModal onClose={() => setStaffOpen(false)} />}
     </div>,
     document.body
   );

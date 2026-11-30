@@ -21,6 +21,7 @@ import {
   saveLoyaltySettings,
 } from '../lib/loyalty.js';
 import { onSaleAdjusted } from './cancellations.js';
+import { getCreditAccount, serializeCreditAccount } from './credit.js';
 import { tunisClock, type AppliedDiscount } from '../../src/data/pricing.js';
 
 // Fidélité et connaissance client, staff side (cahier des charges §12): identifying a customer at
@@ -103,8 +104,12 @@ customersRouter.get('/customers/:id', requirePermission('customers:view'), async
   const advantages = sales.flatMap((s) =>
     fromJson<AppliedDiscount[]>((db.prepare('SELECT ticket_discounts_json FROM pos_sales WHERE id = ?').get(s.id) as { ticket_discounts_json: string }).ticket_discounts_json, []).filter((d) => d.source !== 'manual')
   );
+  // One record per phone: the ardoise of this customer, next to points and bookings.
+  const ardoise = db.prepare('SELECT id FROM credit_accounts WHERE customer_id = ? ORDER BY archived_at IS NOT NULL, created_at DESC LIMIT 1').get(c.id) as { id: string } | undefined;
   res.json({
     id: c.id,
+    kind: (c as { kind?: string }).kind ?? 'account',
+    ardoise: ardoise ? serializeCreditAccount(getCreditAccount(ardoise.id)) : null,
     firstName: c.first_name,
     lastName: c.last_name,
     email: c.email,

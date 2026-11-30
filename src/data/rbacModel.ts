@@ -75,7 +75,6 @@ export const PERMISSIONS: PermissionDef[] = [
   // --- Gestion des ventes ------------------------------------------------------------------------
   { key: 'sales:view', module: 'sales', moduleLabel: 'Gestion des ventes', label: 'Consulter', description: 'Voir la liste des ventes.' },
   { key: 'sales:create', module: 'sales', moduleLabel: 'Gestion des ventes', label: 'Saisir', description: 'Ajouter des ventes manuellement ou par import Excel/CSV.' },
-  { key: 'sales:refund', module: 'sales', moduleLabel: 'Gestion des ventes', label: 'Rembourser', description: "Rembourser une vente (réintègre le stock, annule la dépense de TVA associée).", sensitive: true },
   { key: 'sales:cash_check', module: 'sales', moduleLabel: 'Gestion des ventes', label: 'Calcul du quotidien', description: "Réaliser et confirmer la réconciliation de caisse de fin de journée, et saisir / modifier / supprimer les chiffres d'affaires manuels.", sensitive: true },
 
   // --- Stock ---------------------------------------------------------------------------------
@@ -135,7 +134,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'pos:discount', module: 'pos', moduleLabel: 'Caisse', label: 'Remise manuelle', description: 'Appliquer une remise manuelle sur un ticket (dans la limite du plafond paramétré).', sensitive: true },
   { key: 'pos:history', module: 'pos', moduleLabel: 'Caisse', label: 'Historique des tickets', description: 'Rechercher et consulter les tickets (numéro, date, table).' },
   { key: 'pos:reprint', module: 'pos', moduleLabel: 'Caisse', label: 'Réimprimer', description: 'Réimprimer un ticket (duplicata, sans créer de vente).' },
-  { key: 'pos:correct', module: 'pos', moduleLabel: 'Caisse', label: 'Corriger une vente encaissée', description: 'Annuler ou corriger une vente déjà réglée par un avoir, avec remboursement éventuel.', sensitive: true },
+  { key: 'pos:correct', module: 'pos', moduleLabel: 'Caisse', label: 'Corriger / rembourser une vente', description: 'Rembourser ou corriger une vente déjà réglée par un avoir (ticket de caisse), ou une vente saisie un jour sans caisse.', sensitive: true },
   { key: 'pos:credit', module: 'pos', moduleLabel: 'Caisse', label: 'Mettre sur l’ardoise', description: "Régler une vente sur l'ardoise d'un client habitué (dans la limite de son plafond) et encaisser ce qu'il rembourse.", sensitive: true },
   { key: 'credit:manage', module: 'pos', moduleLabel: 'Caisse', label: 'Gérer les ardoises', description: 'Voir qui doit quoi, fixer le plafond de chaque client, archiver une ardoise.', sensitive: true },
   { key: 'pos:offer', module: 'pos', moduleLabel: 'Caisse', label: 'Offrir un article', description: 'Offrir un article de l’addition (café pour un habitué, boisson de l’équipe), avec un motif, dans le plafond journalier.', sensitive: true },

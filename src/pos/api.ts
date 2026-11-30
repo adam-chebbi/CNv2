@@ -74,9 +74,11 @@ export const posApi = {
     apiPostOnce<{ sale: SaleDetail; payment: { id: string; amountMil: number; changeMil: number } }>(`/pos/sales/${saleId}/payments`, body, key),
   closeFreeSale: (saleId: string) => apiPost<SaleDetail>(`/pos/sales/${saleId}/close-free`),
   offerLine: (saleId: string, lineId: string, reason: string) => apiPost<SaleDetail>(`/pos/sales/${saleId}/lines/${lineId}/offer`, { reason }),
+  offerAll: (saleId: string, reason: string) => apiPost<SaleDetail>(`/pos/sales/${saleId}/offer-all`, { reason }),
   unofferLine: (saleId: string, lineId: string) => apiDelete<SaleDetail>(`/pos/sales/${saleId}/lines/${lineId}/offer`),
   // --- Ardoise
   creditAccounts: (q = '', archived = false) => apiGet<CreditAccount[]>(`/pos/credit-accounts?q=${encodeURIComponent(q)}${archived ? '&archived=1' : ''}`),
+  creditLookup: (phone: string) => apiGet<{ valid: boolean; customer: { id: string; name: string; points: number; hasAccount: boolean } | null; account: CreditAccount | null }>(`/pos/credit-accounts/lookup?phone=${encodeURIComponent(phone)}`),
   creditAccount: (id: string) => apiGet<CreditAccount & { entries: CreditEntry[] }>(`/pos/credit-accounts/${id}`),
   createCreditAccount: (a: { name: string; phone?: string | null; limitMil?: number | null; note?: string | null }) => apiPost<CreditAccount>('/pos/credit-accounts', a),
   updateCreditAccount: (id: string, a: { name: string; phone?: string | null; limitMil?: number | null; note?: string | null; archived?: boolean }) => apiPut<CreditAccount>(`/pos/credit-accounts/${id}`, a),
@@ -280,6 +282,7 @@ export interface CreditAccount {
   id: string;
   name: string;
   phone: string | null;
+  customerId?: string | null;
   limitMil: number | null;
   note: string | null;
   archived: boolean;
@@ -596,6 +599,8 @@ export interface CustomerFile extends Omit<CustomerSummary, 'points'> {
   reservations: { id: string; date: string; time: string; people: number; status: string }[];
   feedback: { id: string; rating: number; comment: string | null; status: string; createdAt: string }[];
   advantagesUsed: number;
+  kind?: 'account' | 'phone';
+  ardoise?: CreditAccount | null;
   loyalty: { balance: number; reserved: number; available: number; history: { id: string; type: string; points: number; ticketNumber: string | null; reason: string | null; createdBy: string; createdAt: string }[] };
 }
 

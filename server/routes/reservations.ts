@@ -14,6 +14,7 @@ import { registerActionProvider } from './serviceDesk.js';
 import { openVisit } from './floor.js';
 import { readPosSettings } from './posCatalog.js';
 import { tunisClock } from '../../src/data/pricing.js';
+import { customerIdForPhone } from '../lib/customerLink.js';
 
 // Réservations en ligne (cahier des charges §9). A request made online is only ever "en attente"
 // until the team confirms it; the team also records phone bookings, checks slot and capacity
@@ -166,7 +167,7 @@ reservationsPublicRouter.post('/reservations', rateLimit('reservation-request', 
     db.prepare(
       `INSERT INTO reservations (id, name, phone, email, date, time, duration_min, people, comment, status, customer_id, source, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, 'online', 'Client (en ligne)', ?, ?)`
-    ).run(id, body.name, body.phone, body.email || null, body.date, body.time, readPosSettings().reservationDurationMinutes, body.people, body.comment || null, currentCustomerId(req), now, now);
+    ).run(id, body.name, body.phone, body.email || null, body.date, body.time, readPosSettings().reservationDurationMinutes, body.people, body.comment || null, currentCustomerId(req) ?? customerIdForPhone(body.phone), now, now);
     logEvent(id, null, 'pending', null, 'Client (en ligne)');
   })();
   emitPosEvent({ type: 'reservations.changed' });
@@ -269,9 +270,9 @@ reservationsRouter.post('/reservations', requirePermission('reservations:manage'
   const user = req.user!;
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO reservations (id, name, phone, email, date, time, duration_min, people, comment, status, table_id, source, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, body.name, body.phone, body.email || null, body.date, body.time, duration, body.people, body.comment || null, status, body.tableId ?? null, body.source, user.fullName, now, now);
+      `INSERT INTO reservations (id, name, phone, email, date, time, duration_min, people, comment, status, table_id, source, customer_id, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, body.name, body.phone, body.email || null, body.date, body.time, duration, body.people, body.comment || null, status, body.tableId ?? null, body.source, customerIdForPhone(body.phone), user.fullName, now, now);
     logEvent(id, null, status, null, user.fullName);
     recordActivity('Réservations', 'Création', `${body.name} — ${body.date} ${body.time}, ${body.people} pers.`, user.fullName, { userId: user.id, entityType: 'reservation', entityId: id });
   })();

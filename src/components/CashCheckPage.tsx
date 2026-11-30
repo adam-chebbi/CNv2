@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Banknote, CreditCard, Ticket, CalendarDays, AlertCircle, Receipt } from 'lucide-react';
 import { SaleTransaction } from '../data/salesTransactions';
 import { Expense } from '../data/expensesModel';
@@ -19,6 +19,8 @@ import { CashCheckHeatmap } from './cashCheck/CashCheckHeatmap';
 import { CashVerificationPanel } from './cashCheck/CashVerificationPanel';
 import { CashCheckHistory } from './cashCheck/CashCheckHistory';
 import { RevenueEntriesPanel } from './cashCheck/RevenueEntriesPanel';
+import { DailyClosingsView } from './cashCheck/DailyClosingsView';
+import { apiGet } from '../api/client';
 
 interface CashCheckPageProps {
   salesTransactions: SaleTransaction[];
@@ -51,6 +53,20 @@ export const CashCheckPage: React.FC<CashCheckPageProps> = ({
   const [selectedDate, setSelectedDate] = useState(today);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // The closing is done at the till; this page shows it. Manual counting stays for days without a till.
+  const [manualMode, setManualMode] = useState(false);
+  const [dayCovered, setDayCovered] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!manualMode) return;
+    let live = true;
+    setDayCovered(null);
+    apiGet<{ days: { covered: boolean }[] }>(`/pos/reports/revenue?from=${selectedDate}&to=${selectedDate}`)
+      .then((r) => live && setDayCovered(r.days[0]?.covered ?? false))
+      .catch(() => live && setDayCovered(false));
+    return () => {
+      live = false;
+    };
+  }, [manualMode, selectedDate]);
 
   const kpis = useMemo(
     () => computeCashKpis(salesTransactions, expenses, supplierInvoices, verifications, revenueEntries),
@@ -108,16 +124,34 @@ export const CashCheckPage: React.FC<CashCheckPageProps> = ({
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 dark:text-white">Calcul du quotidien</h1>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Suivi, comptage et vérification des montants réellement présents en caisse.
+            {manualMode
+              ? 'Saisie à la main, uniquement pour une journée où la caisse n’a pas été utilisée.'
+              : 'Les clôtures de caisse, par jour et par service. La clôture se fait à la caisse (Clôturer).'}
           </p>
         </div>
-        <button
-          onClick={onNavigateToDashboard}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition active:scale-98 cursor-pointer self-start sm:self-auto"
-        >
-          <span>Tableau de bord</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 text-xs font-semibold text-amber-800 cursor-pointer">
+            <input type="checkbox" checked={manualMode} onChange={(e) => setManualMode(e.target.checked)} className="accent-amber-600" />
+            Jour sans caisse
+          </label>
+          <button
+            onClick={onNavigateToDashboard}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition active:scale-98 cursor-pointer"
+          >
+            <span>Tableau de bord</span>
+          </button>
+        </div>
       </div>
+
+      {!manualMode ? (
+        <DailyClosingsView
+          onManualDay={(date) => {
+            setSelectedDate(date);
+            setManualMode(true);
+          }}
+        />
+      ) : (
+      <>
 
       {/* 1. KPIs — situation actuelle */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -171,6 +205,19 @@ export const CashCheckPage: React.FC<CashCheckPageProps> = ({
         </span>
       </div>
 
+      {dayCovered && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+          <AlertCircle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-bold text-amber-800">La caisse a été utilisée ce jour-là</p>
+            <p className="text-xs text-amber-800/90">
+              Ses clôtures font foi : la saisie à la main est fermée pour cette journée. Choisissez un jour sans caisse dans le calendrier, ou décochez « Jour sans caisse » pour voir les clôtures.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {dayCovered === false && (<>
       {/* Chiffres d'affaires saisis à la main (CRUD) — placés avant les sections Espèces / Tickets /
           Carte car un CA avec règlement alimente leurs montants système. */}
       <RevenueEntriesPanel
@@ -352,8 +399,12 @@ export const CashCheckPage: React.FC<CashCheckPageProps> = ({
         onConfirm={handleConfirm}
       />
 
+      </>)}
+
       {/* 12. Historique */}
       <CashCheckHistory verifications={verifications} />
+      </>
+      )}
     </div>
   );
 };

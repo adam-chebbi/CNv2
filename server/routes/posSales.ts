@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { asyncHandler, ApiError } from '../middleware/errors.js';
-import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
+import { requireAnyPermission, requireAuth, requirePermission, type AuthedUser } from '../middleware/auth.js';
 import { recordActivity } from '../lib/activity.js';
 import { emitPosEvent } from '../lib/events.js';
 import { runIdempotent } from '../lib/idempotency.js';
@@ -144,32 +144,67 @@ const lineOfOpenSale = (saleId: string, lineId: string): LineRow => {
   return line;
 };
 
-posSalesRouter.post('/sales/:id/lines/:lineId/offer', requirePermission('pos:offer'), asyncHandler((req, res) => {
-  const { reason } = z.object({ reason: z.string().trim().min(2, 'Indiquez pourquoi cet article est offert.').max(120) }).parse(req.body);
-  const user = req.user!;
-  db.transaction(() => {
-    const sale = getSaleRow(req.params.id);
-    assertSaleReadable(user, sale);
-    const line = lineOfOpenSale(sale.id, req.params.lineId);
-    if (line.offered_at) throw new ApiError(409, 'Cet article est déjà offert.');
-    if (!hasPermission(user, 'pos:settings')) {
-      const ceiling = rule<number>('offer_daily_limit') * 1000;
-      const used = offeredTodayBy(user.id);
-      if (used + line.gross_mil > ceiling) {
-        throw new ApiError(409, `Plafond « offert » du jour atteint : ${formatDt(used)} déjà offert sur ${formatDt(ceiling)}. Demandez à la direction.`);
-      }
-    }
+// Staff drinks are internal consumption (Consommation équipe at the till), never an offer.
+const offerReason = z
+  .string()
+  .trim()
+  .min(2, 'Indiquez pourquoi cet article est offert.')
+  .max(120)
+  .refine((r) => !/(boisson|conso\w*)\s+(de\s+l['’]\s*)?[ée]quipe|personnel/i.test(r), 'Une boisson de l’équipe se saisit dans « Consommation équipe », pas en offert.');
+
+const assertOfferCeiling = (user: AuthedUser, amountMil: number) => {
+  if (hasPermission(user, 'pos:settings')) return;
+  const ceiling = rule<number>('offer_daily_limit') * 1000;
+  const used = offeredTodayBy(user.id);
+  if (used + amountMil > ceiling) {
+    throw new ApiError(409, `Plafond « offert » du jour atteint : ${formatDt(used)} déjà offert sur ${formatDt(ceiling)}. Demandez à la direction.`);
+  }
+};
+
+const offerLineRow = (user: AuthedUser, sale: ReturnType<typeof getSaleRow>, line: LineRow, reason: string) => {
     const discounts = (JSON.parse(line.item_discounts_json) as AppliedDiscount[]).filter((d) => d.discountId !== OFFER_ID);
     const others = discounts.reduce((s, d) => s + d.amountMil, 0);
     discounts.push({ source: 'manual', discountId: OFFER_ID, label: `Offert — ${reason}`, amountMil: line.gross_mil - others });
     db.prepare('UPDATE pos_order_lines SET item_discounts_json = ?, item_discount_mil = ?, offered_by_id = ?, offered_by = ?, offered_at = ?, offer_reason = ? WHERE id = ?').run(
       JSON.stringify(discounts), line.gross_mil, user.id, user.fullName, new Date().toISOString(), reason, line.id
     );
-    const after = recomputeSale(sale.id);
-    if (after.total_mil < after.paid_mil) throw new ApiError(409, 'Le total deviendrait inférieur à ce qui est déjà réglé.');
     recordActivity('Caisse', 'Article offert', `${line.quantity} × ${line.display_name} (${formatDt(line.gross_mil)}) — ${reason}${sale.table_name ? ` — ${sale.table_name}` : ''}`, user.fullName, {
       userId: user.id, entityType: 'pos_sale', entityId: sale.id, after: { lineId: line.id, amountMil: line.gross_mil, reason },
     });
+};
+
+posSalesRouter.post('/sales/:id/lines/:lineId/offer', requirePermission('pos:offer'), asyncHandler((req, res) => {
+  const { reason } = z.object({ reason: offerReason }).parse(req.body);
+  const user = req.user!;
+  db.transaction(() => {
+    const sale = getSaleRow(req.params.id);
+    assertSaleReadable(user, sale);
+    const line = lineOfOpenSale(sale.id, req.params.lineId);
+    if (line.offered_at) throw new ApiError(409, 'Cet article est déjà offert.');
+    assertOfferCeiling(user, line.gross_mil);
+    offerLineRow(user, sale, line, reason);
+    const after = recomputeSale(sale.id);
+    if (after.total_mil < after.paid_mil) throw new ApiError(409, 'Le total deviendrait inférieur à ce qui est déjà réglé.');
+  })();
+  emitPosEvent({ type: 'orders.changed' });
+  emitPosEvent({ type: 'floor.changed' });
+  res.json(saleDetail(req.params.id));
+}));
+
+// "Tout offrir": every line still due, in one tap, under the same daily ceiling as one item.
+posSalesRouter.post('/sales/:id/offer-all', requirePermission('pos:offer'), asyncHandler((req, res) => {
+  const { reason } = z.object({ reason: offerReason }).parse(req.body);
+  const user = req.user!;
+  db.transaction(() => {
+    const sale = getSaleRow(req.params.id);
+    assertSaleReadable(user, sale);
+    if (sale.status !== 'open') throw new ApiError(409, 'Cette vente est déjà réglée.');
+    if (sale.paid_mil > 0) throw new ApiError(409, 'Un règlement a déjà été encaissé sur cette addition : offrez les articles un par un.');
+    const lines = activeLinesOfSale(sale.id).filter((l) => !l.offered_at && l.gross_mil > 0);
+    if (lines.length === 0) throw new ApiError(409, 'Aucun article à offrir sur cette addition.');
+    assertOfferCeiling(user, lines.reduce((s, l) => s + l.gross_mil, 0));
+    lines.forEach((l) => offerLineRow(user, sale, l, reason));
+    recomputeSale(sale.id);
   })();
   emitPosEvent({ type: 'orders.changed' });
   emitPosEvent({ type: 'floor.changed' });

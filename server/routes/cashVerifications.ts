@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
-import { asyncHandler } from '../middleware/errors.js';
+import { ApiError, asyncHandler } from '../middleware/errors.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { toJson, fromJson } from '../db/json.js';
 import { recordActivity } from '../lib/activity.js';
+import { isTillCoveredDay } from '../lib/revenue.js';
 
 interface CashVerificationRow {
   id: string;
@@ -97,6 +98,7 @@ cashVerificationsRouter.post(
   requirePermission('sales:cash_check'),
   asyncHandler((req, res) => {
     const body = verificationSchema.parse(req.body);
+    if (isTillCoveredDay(body.coveredDate)) throw new ApiError(409, 'Cette journée est couverte par la caisse : ses clôtures font foi. La saisie à la main est réservée aux jours sans caisse.');
     const id = randomUUID();
     const confirmedAt = new Date().toISOString();
     const confirmedBy = req.user!.fullName;

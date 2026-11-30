@@ -6,6 +6,11 @@ import { ApiError } from '../api/client';
 // Small building blocks shared by the point-of-sale screens: large touch targets (≥ 44 px),
 // the app's emerald accent, French labels.
 
+/** Opens another screen of the app (a Caisse/Pilotage page id such as 'pos_sessions'). */
+export const openPosScreen = (subId: string): void => {
+  window.dispatchEvent(new CustomEvent('cn:open-pos', { detail: subId }));
+};
+
 export const cx = (...parts: (string | false | null | undefined)[]): string => parts.filter(Boolean).join(' ');
 
 export const Money: React.FC<{ mil: number; className?: string }> = ({ mil, className }) => <span className={cx('tabular-nums', className)}>{formatDt(mil)}</span>;

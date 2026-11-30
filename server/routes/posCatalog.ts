@@ -207,8 +207,9 @@ export const assertManualDiscountAllowed = (
   if (!user.isSuperAdmin && !user.permissions.includes('pos:discount')) throw new ApiError(403, "Vous n'avez pas la permission d'appliquer une remise.");
   if (!manual.reason?.trim()) throw new ApiError(400, 'Une remise manuelle doit avoir un motif.');
   const capPercent = Number(getPosSetting('manual_discount_max_percent', String(POS_SETTING_DEFAULTS.manualDiscountMaxPercent)));
-  // The ceiling binds the team; whoever sets it (direction, pos:settings) may offer a whole ticket
-  // (« offert », tournée du patron) — always journalled with its reason.
+  // A whole ticket at 0 is an offer, not a discount: "Tout offrir" (one daily ceiling for offers).
+  if (subtotalMil > 0 && appliedMil >= subtotalMil) throw new ApiError(409, 'Pour offrir tout le ticket, utilisez « Tout offrir » (plafond « offert » du jour).');
+  // The ceiling binds the team; whoever sets it (direction, pos:settings) is not bound by it.
   const setsTheCeiling = user.isSuperAdmin || user.permissions.includes('pos:settings');
   if (!setsTheCeiling && subtotalMil > 0 && appliedMil > Math.round((subtotalMil * capPercent) / 100)) {
     throw new ApiError(403, `La remise dépasse le plafond autorisé (${capPercent} % du ticket).`);

@@ -9,7 +9,7 @@ import { tunisClock } from '../data/pricing';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod } from '../data/cashSession';
 import { formatMinutes } from '../data/timeclock';
 import { usePosEvents } from '../hooks/usePosEvents';
-import { Badge, Btn, Card, cx, dateTime, durationLabel, Empty, ErrorNote, Field, inputCls, Loading, Money, PageHeader, useLoader } from './ui';
+import { Badge, Btn, Card, cx, dateTime, durationLabel, Empty, ErrorNote, Field, inputCls, Loading, Money, openPosScreen, PageHeader, useLoader } from './ui';
 
 // Tableau de bord de la direction, rapport des ventes et journal détaillé (cahier des charges §16).
 
@@ -26,7 +26,7 @@ interface Dashboard {
   visitsWithoutCovers: number;
   paymentsByMethod: Record<PaymentMethod, number>;
   refundsMil: number;
-  sessions: { count: number; totalDifferenceMil: number; withDifference: number; list: { id: string; openedAt: string; openedBy: string; status: string; differenceMil: number | null }[] };
+  sessions: { count: number; totalDifferenceMil: number; withDifference: number };
   discounts: { manual: number; offer: number; loyalty: number };
   cancellations: Record<string, { count: number; amountMil: number }>;
   loyalty: { earned: number; redeemed: number };
@@ -132,7 +132,7 @@ export const DirectionDashboardPage: React.FC = () => {
               <p className="text-xs text-gray-500">Points acquis {data.loyalty.earned} · utilisés {data.loyalty.redeemed}</p>
             </Card>
             <Card title="Caisse, annulations, équipements">
-              <p className="text-sm flex justify-between"><span>Sessions</span><span>{data.sessions.count}</span></p>
+              <button type="button" onClick={() => openPosScreen('pos_sessions')} className="w-full text-sm flex justify-between text-emerald-700 hover:underline"><span>Sessions de caisse →</span><span>{data.sessions.count}</span></button>
               <p className={cx('text-sm flex justify-between', data.sessions.totalDifferenceMil ? 'text-red-600' : '')}><span>Écarts cumulés ({data.sessions.withDifference})</span><Money mil={data.sessions.totalDifferenceMil} /></p>
               <p className="text-sm flex justify-between"><span>Annulations acceptées</span><span>{data.cancellations.approved?.count ?? 0} · <Money mil={data.cancellations.approved?.amountMil ?? 0} /></span></p>
               <p className="text-sm flex justify-between"><span>Commandes QR</span><span>{data.qrOrders}</span></p>

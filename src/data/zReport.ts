@@ -21,6 +21,8 @@ export interface ZReport {
   discountMil: Millimes; // offers, manual discounts, loyalty rewards (items offered included)
   offeredMil: Millimes; // items offered one by one
   offeredCount: number;
+  /** Staff consumption and losses during the session — separate from items offered. */
+  staffConsumption?: { count: number; items: number; costMil: Millimes; lossCount: number; lossCostMil: Millimes };
   revenueMil: Millimes; // settled sales of the session, all modes (ardoise included)
   paymentsByMethod: Record<PaymentMethod, Millimes>;
   vat: { rate: number; baseMil: Millimes; vatMil: Millimes }[];
@@ -66,6 +68,11 @@ export const zReportDocument = (z: ZReport, cafeName = 'Café Noir'): PrintDocum
     { t: 'rule' },
     { t: 'text', text: 'TVA', bold: true },
     ...(z.vat.length ? z.vat.map((v) => row(`${Math.round(v.rate * 100)} % sur ${m(v.baseMil)}`, m(v.vatMil))) : [row('—', '0,000')]),
+    { t: 'rule' },
+    { t: 'text', text: 'SORTIES SANS VENTE', bold: true },
+    row(`Offerts (${z.offeredCount})`, m(z.offeredMil)),
+    row(`Conso. équipe (${z.staffConsumption?.items ?? 0}) coût`, m(z.staffConsumption?.costMil ?? 0)),
+    row(`Pertes (${z.staffConsumption?.lossCount ?? 0}) coût`, m(z.staffConsumption?.lossCostMil ?? 0)),
     { t: 'rule' },
     { t: 'text', text: 'CORRECTIONS', bold: true },
     row(`Annulations (${z.cancellations.count})`, m(z.cancellations.amountMil)),

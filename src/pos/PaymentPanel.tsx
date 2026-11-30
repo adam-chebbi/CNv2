@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PhoneCustomerHint } from './PhoneCustomerHint';
 import { BadgePercent, Banknote, Check, CreditCard, Gift, NotebookPen, Printer, Split, Ticket, UserRound, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { changeDue } from '../data/pricing';
@@ -49,8 +50,9 @@ const CreditPicker: React.FC<{ due: number; selected: CreditAccount | null; onSe
       <ErrorNote message={error} />
       {creating ? (
         <div className="rounded-xl border border-gray-200 p-3 space-y-2">
-          <Field label="Nom du client"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="ex. Si Ahmed (voisin)" /></Field>
           <Field label="Téléphone"><input className={inputCls} inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="ex. 98 123 456" /></Field>
+          <PhoneCustomerHint phone={phone} onName={setName} onExisting={(a) => { onSelect(a); setCreating(false); }} />
+          <Field label="Nom du client"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="ex. Si Ahmed (voisin)" /></Field>
           <div className="flex gap-2">
             <Btn size="sm" onClick={() => setCreating(false)}>Annuler</Btn>
             <Btn size="sm" variant="primary" busy={busy} disabled={name.trim().length < 2} onClick={() => run(async () => { onSelect(await posApi.createCreditAccount({ name: name.trim(), phone: phone.trim() || null })); setCreating(false); })}>
@@ -82,19 +84,22 @@ const CreditPicker: React.FC<{ due: number; selected: CreditAccount | null; onSe
 };
 
 // "Offert" on one item: a reason in one tap, within the person's daily ceiling (checked by the server).
-const OFFER_REASONS = ['Client habitué', 'Boisson de l’équipe', 'Attente trop longue', 'Erreur de commande'];
-const OfferLineModal: React.FC<{ sale: SaleDetail; line: OrderLine; onDone: (s: SaleDetail) => void; onClose: () => void }> = ({ sale, line, onDone, onClose }) => {
+// Staff drinks are not offers: they go through "Consommation équipe" (internal consumption).
+const OFFER_REASONS = ['Client habitué', 'Attente trop longue', 'Erreur de commande', 'Offert par la maison'];
+// line = null: "Tout offrir", every line still due, under the same daily ceiling.
+const OfferLineModal: React.FC<{ sale: SaleDetail; line: OrderLine | null; onDone: (s: SaleDetail) => void; onClose: () => void }> = ({ sale, line, onDone, onClose }) => {
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
+  const amount = line ? line.grossMil : sale.lines.filter((l) => l.status === 'active' && !l.offered).reduce((s, l) => s + l.grossMil, 0);
   return (
     <Modal
-      title={`Offrir ${line.quantity} × ${line.displayName}`}
+      title={line ? `Offrir ${line.quantity} × ${line.displayName}` : 'Tout offrir'}
       onClose={onClose}
       footer={
         <>
           <Btn onClick={onClose}>Annuler</Btn>
-          <Btn variant="primary" busy={busy} disabled={reason.trim().length < 2} onClick={() => run(async () => { onDone(await posApi.offerLine(sale.id, line.id, reason.trim())); onClose(); })}>
-            <Gift size={16} /> Offrir (<Money mil={line.grossMil} />)
+          <Btn variant="primary" busy={busy} disabled={reason.trim().length < 2} onClick={() => run(async () => { onDone(line ? await posApi.offerLine(sale.id, line.id, reason.trim()) : await posApi.offerAll(sale.id, reason.trim())); onClose(); })}>
+            <Gift size={16} /> Offrir (<Money mil={amount} />)
           </Btn>
         </>
       }
@@ -106,7 +111,7 @@ const OfferLineModal: React.FC<{ sale: SaleDetail; line: OrderLine; onDone: (s: 
         ))}
       </div>
       <Field label="Motif"><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-      <p className="text-xs text-gray-500">L’article reste sur le ticket à 0 ; il compte dans « offerts » du rapport Z.</p>
+      <p className="text-xs text-gray-500">{line ? 'L’article reste' : 'Les articles restent'} sur le ticket à 0 ; compté dans « offerts » du rapport Z, dans votre plafond du jour. Boisson du personnel : utilisez « Équipe » en haut de la caisse.</p>
     </Modal>
   );
 };
@@ -215,9 +220,6 @@ const DiscountBox: React.FC<{ sale: SaleDetail; onChange: (s: SaleDetail) => voi
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
   const { busy, error, run } = useAction();
-  const { hasPermission } = useAuth();
-  // Whoever sets the discount ceiling may offer the whole ticket in one tap.
-  const canOffer = hasPermission('pos:settings');
   if (sale.status !== 'open' || sale.paidMil > 0) return null;
   const parsed = kind === 'percent' ? Math.round(Number(value.replace(',', '.')) * 100) : parseDtInput(value) ?? 0;
   return (
@@ -248,17 +250,9 @@ const DiscountBox: React.FC<{ sale: SaleDetail; onChange: (s: SaleDetail) => voi
           }
         >
           <ErrorNote message={error} />
-          {canOffer && (
-            <Btn
-              className="w-full"
-              busy={busy}
-              onClick={() => run(async () => { onChange(await posApi.manualDiscount(sale.id, { kind: 'percent', value: 10000, reason: reason.trim() || 'Offert par la maison' })); setOpen(false); })}
-            >
-              <Gift size={16} /> Offrir tout le ticket
-            </Btn>
-          )}
+          <p className="text-xs text-gray-500">Pour offrir, utilisez le cadeau sur un article ou « Tout offrir » : un seul plafond du jour.</p>
           <div className="flex flex-wrap gap-2">
-            {['Client habitué', 'Attente trop longue', 'Erreur de commande', 'Offert par la maison'].map((r) => (
+            {['Client habitué', 'Attente trop longue', 'Erreur de commande', 'Geste commercial'].map((r) => (
               <button key={r} onClick={() => setReason(r)} className={cx('min-h-[40px] px-3 rounded-full border text-xs font-semibold', reason === r ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200')}>
                 {r}
               </button>
@@ -308,6 +302,7 @@ export const PaymentPanel: React.FC<{
   const [splitting, setSplitting] = useState(false);
   const [creditAccount, setCreditAccount] = useState<CreditAccount | null>(null);
   const [offering, setOffering] = useState<OrderLine | null>(null);
+  const [offerAll, setOfferAll] = useState(false);
   const { busy, error, run } = useAction();
   const methods = (Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).filter((m) => m !== 'credit' || hasPermission('pos:credit'));
   const canOfferLines = hasPermission('pos:offer');
@@ -456,6 +451,11 @@ export const PaymentPanel: React.FC<{
               </li>
             ))}
           </ul>
+          {canOfferLines && sale.status === 'open' && sale.paidMil === 0 && lines.filter((l) => !l.offered).length > 1 && (
+            <Btn size="sm" onClick={() => setOfferAll(true)}>
+              <Gift size={14} /> Tout offrir
+            </Btn>
+          )}
           {sale.ticketDiscounts.map((d) => (
             <p key={d.label} className="text-sm text-emerald-700 flex justify-between">
               <span>{d.label}</span> <span>−<Money mil={d.amountMil} /></span>
@@ -578,6 +578,7 @@ export const PaymentPanel: React.FC<{
         </div>
       </div>
       {offering && <OfferLineModal sale={sale} line={offering} onDone={update} onClose={() => setOffering(null)} />}
+      {offerAll && <OfferLineModal sale={sale} line={null} onDone={update} onClose={() => setOfferAll(false)} />}
       {splitting && (
         <SplitSetupModal
           sale={sale}

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PhoneCustomerHint } from './PhoneCustomerHint';
 import { Banknote, CreditCard, NotebookPen, Plus } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { formatDt, parseDtInput } from '../data/money';
@@ -86,6 +87,7 @@ const AccountModal: React.FC<{ account: CreditAccount | null; canManage: boolean
       <div className="grid sm:grid-cols-2 gap-3">
         <Field label="Nom"><input className={inputCls} value={name} disabled={Boolean(account) && !canManage} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Téléphone"><input className={inputCls} inputMode="tel" value={phone} disabled={Boolean(account) && !canManage} onChange={(e) => setPhone(e.target.value)} /></Field>
+        {!account && <div className="sm:col-span-2"><PhoneCustomerHint phone={phone} onName={setName} /></div>}
         {canManage && (
           <Field label="Plafond (DT)" hint="Vide = sans plafond.">
             <input className={inputCls} inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />

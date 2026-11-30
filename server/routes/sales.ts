@@ -5,6 +5,7 @@ import { fromJson, toJson } from '../db/json.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { recordActivity } from '../lib/activity.js';
+import { isTillCoveredDay } from '../lib/revenue.js';
 import type { SaleItem, SaleTransaction } from '../../src/data/salesTransactions.js';
 import type { CatalogArticle } from '../../src/data/manualSalesCatalog.js';
 import { accumulateRecipeConsumption } from '../../src/data/productsModel.js';
@@ -208,13 +209,15 @@ salesRouter.post('/transactions', requirePermission('sales:create'), asyncHandle
 // flips its status to Remboursé — the three side effects of a sale (revenue, stock, tax expense)
 // are undone together, never piecemeal, so a refunded sale can never leave stock/expenses
 // overstated even though the sale itself was reversed.
-salesRouter.post('/transactions/:id/refund', requirePermission('sales:refund'), asyncHandler((req, res) => {
+// One refund right (pos:correct). A day the till covered is refunded at the till, by an avoir.
+salesRouter.post('/transactions/:id/refund', requirePermission('pos:correct'), asyncHandler((req, res) => {
   const id = Number(req.params.id);
   if (!Number.isFinite(id)) throw notFound('Vente');
   const row = db.prepare('SELECT * FROM sales_transactions WHERE id = ?').get(id) as SaleRow | undefined;
   if (!row) throw notFound('Vente');
   const sale = rowToSale(row);
   if (sale.status === 'Remboursé') throw new ApiError(409, 'Cette vente est déjà remboursée.');
+  if (isTillCoveredDay(sale.date)) throw new ApiError(409, 'Cette journée est couverte par la caisse : remboursez par un avoir sur le ticket (Tickets → Corriger / annuler).');
 
   const tx = db.transaction(() => {
     reverseSaleSideEffects(id, req.user!.fullName, sale.saleNumber);

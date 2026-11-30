@@ -5,6 +5,7 @@ import { db } from '../db/connection.js';
 import { ApiError, asyncHandler, notFound } from '../middleware/errors.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { recordActivity } from '../lib/activity.js';
+import { isTillCoveredDay } from '../lib/revenue.js';
 
 // "Chiffres d'affaires" typed by hand on the Calcul du quotidien page. Deliberately a table of its
 // own (not sales_transactions): these are day-level totals with no products, no stock deduction
@@ -76,6 +77,7 @@ revenueEntriesRouter.post(
     const body = entrySchema.parse(req.body);
     const amount = roundMillimes(body.amount);
     if (amount <= 0) throw new ApiError(400, 'Le montant doit être supérieur à 0.');
+    if (isTillCoveredDay(body.date)) throw new ApiError(409, 'Cette journée est couverte par la caisse : ses clôtures font foi. La saisie à la main est réservée aux jours sans caisse.');
     const id = randomUUID();
     const user = req.user!.fullName;
 
@@ -99,6 +101,7 @@ revenueEntriesRouter.put(
     const body = entrySchema.parse(req.body);
     const amount = roundMillimes(body.amount);
     if (amount <= 0) throw new ApiError(400, 'Le montant doit être supérieur à 0.');
+    if (isTillCoveredDay(body.date)) throw new ApiError(409, 'Cette journée est couverte par la caisse : ses clôtures font foi. La saisie à la main est réservée aux jours sans caisse.');
     const user = req.user!.fullName;
 
     db.prepare(

@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { fromJson, toJson } from '../db/json.js';
 import { asyncHandler } from '../middleware/errors.js';
-import { requireAuth, requirePermission } from '../middleware/auth.js';
+import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
+import { tunisClock } from '../../src/data/pricing.js';
 import { recordActivity } from '../lib/activity.js';
 import { accumulateRecipeConsumption } from '../../src/data/productsModel.js';
 import { getAllArticlesRaw, getAllSubRecipesRaw } from './productCatalog.js';
@@ -72,7 +73,8 @@ internalConsumptionRouter.get('/', requirePermission('sales:create'), asyncHandl
   res.json(rows.map(rowToConsumption));
 }));
 
-internalConsumptionRouter.post('/', requirePermission('sales:create'), asyncHandler((req, res) => {
+// Also the till's "Consommation équipe" (pos:sell): staff drinks are internal consumption, never an offer.
+internalConsumptionRouter.post('/', requireAnyPermission('sales:create', 'pos:sell'), asyncHandler((req, res) => {
   const body = bodySchema.parse(req.body);
   resolveEffectiveEmployeeName(req.user!, body.employee);
   const now = new Date();
@@ -86,8 +88,8 @@ internalConsumptionRouter.post('/', requirePermission('sales:create'), asyncHand
       employee: body.employee,
       items: toJson(items),
       items_summary: itemsSummary,
-      date: now.toISOString().slice(0, 10),
-      time: now.toTimeString().slice(0, 5),
+      date: tunisClock(now).date,
+      time: tunisClock(now).time,
       comment: body.comment ?? null,
       performed_by: req.user!.fullName,
       created_at: now.toISOString(),

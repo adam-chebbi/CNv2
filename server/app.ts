@@ -22,6 +22,7 @@ import { listPublicProducts, openCors, publicRouter } from './routes/public.js';
 import { settingsRouter, applyPersistedSettingsAtBoot } from './routes/settings.js';
 import { rolesRouter } from './routes/roles.js';
 import { bootstrapRbac } from './rbac/bootstrap.js';
+import { linkCustomersByPhone } from './lib/customerLink.js';
 import { errorMiddleware } from './middleware/errors.js';
 import { eventsRouter } from './lib/events.js';
 import { posCatalogRouter } from './routes/posCatalog.js';
@@ -73,6 +74,7 @@ export const prepareDatabase = (): void => {
   // server/rbac/bootstrap.ts) before any request is served — requireAuth depends on every user
   // having a role_id.
   bootstrapRbac();
+  linkCustomersByPhone();
   purgeOldIdempotencyKeys();
 };
 

@@ -133,6 +133,16 @@ const seedStaffProfiles = (): void => {
     markDone(FLAG);
   }
 
+  // One refund right: "Rembourser" (sales:refund) is folded into pos:correct. Whoever could refund
+  // keeps that ability through pos:correct; the old key is removed everywhere.
+  if (!isDone('rbac_fold_sales_refund')) {
+    db.prepare("INSERT OR IGNORE INTO role_permissions (role_id, permission_key) SELECT role_id, 'pos:correct' FROM role_permissions WHERE permission_key = 'sales:refund'").run();
+    db.prepare("INSERT OR IGNORE INTO user_permissions (user_id, permission_key, granted_by, granted_at) SELECT user_id, 'pos:correct', granted_by, granted_at FROM user_permissions WHERE permission_key = 'sales:refund'").run();
+    db.prepare("DELETE FROM role_permissions WHERE permission_key = 'sales:refund'").run();
+    db.prepare("DELETE FROM user_permissions WHERE permission_key = 'sales:refund'").run();
+    markDone('rbac_fold_sales_refund');
+  }
+
   PROFILE_GRANT_WAVES.forEach((wave) => {
     if (isDone(wave.flag)) return;
     Object.entries(wave.grants).forEach(([name, keys]) => {

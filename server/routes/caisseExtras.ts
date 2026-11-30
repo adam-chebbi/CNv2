@@ -19,6 +19,7 @@ import { receiptIdentity } from './posCatalog.js';
 import { formatDt } from '../../src/data/money.js';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod, type SessionSummary } from '../../src/data/cashSession.js';
 import { zReportDocument, type ZReport } from '../../src/data/zReport.js';
+import { giveawaysBetween } from '../lib/giveaways.js';
 
 // Rapport Z, demandes de remboursement et alertes de durée (session de caisse, table ouverte).
 
@@ -99,6 +100,10 @@ export const buildZReport = (sessionId: string): ZReport => {
     discountMil: sales.reduce((t, x) => t + x.discount_mil, 0) + lineDiscounts.v,
     offeredMil: offered.v,
     offeredCount: offered.n,
+    staffConsumption: (() => {
+      const g = giveawaysBetween(s.opened_at, end);
+      return { count: g.staff.count, items: g.staff.items, costMil: g.staff.costMil, lossCount: g.losses.count, lossCostMil: g.losses.costMil };
+    })(),
     revenueMil: revenue,
     paymentsByMethod,
     vat: [...vat.entries()].sort((a, b) => a[0] - b[0]).map(([rate, v]) => ({ rate, ...v })),

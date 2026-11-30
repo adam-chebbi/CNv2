@@ -39,6 +39,21 @@ const CustomerFileModal: React.FC<{ id: string; onClose: () => void }> = ({ id, 
             {c.feedback.length === 0 ? <p className="text-gray-400">—</p> : <ul>{c.feedback.map((f) => <li key={f.id} className="flex items-start gap-2"><span className="inline-flex shrink-0 mt-0.5" aria-label={`${f.rating} sur 5`}>{Array.from({ length: 5 }, (_, i) => <Star key={i} size={12} className={i < f.rating ? 'fill-amber-400 text-amber-400' : 'text-gray-300'} />)}</span> {f.comment}</li>)}</ul>}
           </div>
           <div className="space-y-2">
+            {c.kind === 'phone' && <Badge tone="blue">Client par téléphone (sans compte en ligne)</Badge>}
+            <div className="rounded-xl border border-gray-100 p-3">
+              <p className="font-semibold">Ardoise</p>
+              {!c.ardoise ? (
+                <p className="text-gray-400">Pas d’ardoise.</p>
+              ) : (
+                <>
+                  <p className={c.ardoise.balanceMil > 0 ? 'text-amber-700 font-semibold' : 'text-gray-600'}>
+                    {c.ardoise.balanceMil > 0 ? <>Doit <Money mil={c.ardoise.balanceMil} />{c.ardoise.owingSince && ` depuis le ${dateTime(c.ardoise.owingSince)}`}</> : 'À jour'}
+                    {c.ardoise.archived && ' · fermée'}
+                  </p>
+                  <p className="text-xs text-gray-500">{c.ardoise.limitMil === null ? 'Sans plafond' : <>Plafond <Money mil={c.ardoise.limitMil} /></>}</p>
+                </>
+              )}
+            </div>
             <p className="text-base font-bold">Fidélité : {c.loyalty.available} point(s) disponibles</p>
             {c.loyalty.reserved > 0 && <p className="text-xs text-gray-500">{c.loyalty.reserved} point(s) réservés sur une addition en cours</p>}
             <ul className="max-h-60 overflow-y-auto divide-y divide-gray-100">
@@ -84,7 +99,7 @@ export const CustomersPage: React.FC = () => {
   }, [query]);
   return (
     <div className="space-y-4">
-      <PageHeader icon={Contact} title="Clients" subtitle="Comptes clients facultatifs, créés par les clients eux-mêmes" />
+      <PageHeader icon={Contact} title="Clients" subtitle="Une fiche par client (compte en ligne ou numéro de téléphone) : points, ardoise et réservations ensemble" />
       <ErrorNote message={error} />
       <Card>
         <div className="relative">

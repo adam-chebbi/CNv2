@@ -31,6 +31,7 @@ interface Report {
   products: { articleId: string; name: string; quantity: number }[];
   cancellationTreatments: { treatment: string | null; n: number; amount: number }[];
   totals: { estimatedCostMil: number; lossCostMil: number; inventoryGapValueMil: number };
+  giveaways: { offered: { count: number; valueMil: number }; staff: { count: number; items: number; costMil: number }; losses: { count: number; costMil: number } };
 }
 
 const qty = (n: number) => (Math.round(n * 1000) / 1000).toLocaleString('fr-FR');
@@ -74,6 +75,25 @@ export const ConsumptionPage: React.FC = () => {
       <ErrorNote message={report.error} />
       {report.loading || !report.data ? <Loading /> : (
         <>
+          <Card title="Sorties sans vente : trois totaux séparés">
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div className="rounded-2xl border border-emerald-100 p-3">
+                <p className="text-xs text-gray-500">Offerts aux clients (à la caisse)</p>
+                <p className="text-xl font-bold"><Money mil={report.data.giveaways.offered.valueMil} /></p>
+                <p className="text-[11px] text-gray-400">{report.data.giveaways.offered.count} article(s), prix de vente</p>
+              </div>
+              <div className="rounded-2xl border border-sky-100 p-3">
+                <p className="text-xs text-gray-500">Consommation équipe</p>
+                <p className="text-xl font-bold"><Money mil={report.data.giveaways.staff.costMil} /></p>
+                <p className="text-[11px] text-gray-400">{report.data.giveaways.staff.items} article(s), coût matière</p>
+              </div>
+              <div className="rounded-2xl border border-red-100 p-3">
+                <p className="text-xs text-gray-500">Pertes</p>
+                <p className="text-xl font-bold"><Money mil={report.data.giveaways.losses.costMil} /></p>
+                <p className="text-[11px] text-gray-400">{report.data.giveaways.losses.count} sortie(s), coût matière</p>
+              </div>
+            </div>
+          </Card>
           <div className="grid sm:grid-cols-3 gap-3">
             <Card><p className="text-xs text-gray-500">Coût matière estimé des ventes</p><p className="text-xl font-bold"><Money mil={report.data.totals.estimatedCostMil} /></p></Card>
             <Card><p className="text-xs text-gray-500">Pertes valorisées</p><p className="text-xl font-bold"><Money mil={report.data.totals.lossCostMil} /></p></Card>

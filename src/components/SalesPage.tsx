@@ -1,4 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { apiGet } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
 import {
   TrendingUp, ShoppingBag, Download, Search, ChevronLeft, ChevronRight, ChevronDown, Printer, Calendar as CalendarIcon, FilterX, X, Coffee, Clock, Sparkles, CreditCard, Banknote, Smartphone, CheckCircle2, Receipt, Utensils, Ticket, FileText, Info, Undo2, ArrowUpDown,
 } from 'lucide-react';
@@ -242,6 +244,21 @@ export const SalesPage: React.FC<SalesPageProps> = ({
   onRefundSale,
 }) => {
   const [refundingId, setRefundingId] = useState<number | null>(null);
+  // One refund: on a day the till covered, the sale is refunded at the till by an avoir.
+  const { hasPermission } = useAuth();
+  const canRefund = hasPermission('pos:correct');
+  const [coveredDays, setCoveredDays] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const dates = transactions.map((t) => t.date).filter(Boolean).sort();
+    if (!dates.length) return;
+    let live = true;
+    apiGet<{ days: { date: string; covered: boolean }[] }>(`/pos/reports/revenue?from=${dates[0]}&to=${dates[dates.length - 1]}`)
+      .then((r) => live && setCoveredDays(new Set(r.days.filter((d) => d.covered).map((d) => d.date))))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [transactions]);
   const handleRefund = (sale: SaleTransaction) => {
     if (!window.confirm(
       `Rembourser le ticket ${sale.saleNumber} ?\n\nLes ingrédients consommés seront réintégrés au stock et la dépense de TVA générée automatiquement sera annulée.`
@@ -1049,7 +1066,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                           >
                             <Printer size={16} />
                           </button>
-                          {tx.status === 'Payé' && (
+                          {tx.status === 'Payé' && canRefund && !coveredDays.has(tx.date) && (
                             <button
                               onClick={() => handleRefund(tx)}
                               disabled={refundingId === tx.id}

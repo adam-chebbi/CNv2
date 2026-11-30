@@ -1003,4 +1003,6 @@ const applyCaisseUpgrades = (db: Db): void => {
   addColumn(db, 'visits', 'handed_over_by', 'handed_over_by TEXT');
   // Loyalty by phone number, without an online account.
   addColumn(db, 'customers', 'kind', "kind TEXT NOT NULL DEFAULT 'account'");
+  // One customer record keyed by phone: the ardoise points at it (server/lib/customerLink.ts).
+  addColumn(db, 'credit_accounts', 'customer_id', 'customer_id TEXT REFERENCES customers(id)');
 };

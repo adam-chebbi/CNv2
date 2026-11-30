@@ -18,19 +18,9 @@ export const clientLoyaltyRouter = Router();
 const LOYALTY_COOKIE = 'cn_loyalty';
 const isProd = process.env.NODE_ENV === 'production';
 
-// Tunisian numbers: 8 digits (mobile 2x/4x/5x/9x, fixed 7x), with or without +216 / 00216.
-export const normalizeTnPhone = (raw: string | null | undefined): string | null => {
-  if (!raw) return null;
-  let d = raw.replace(/\D/g, '');
-  if (d.startsWith('00216')) d = d.slice(5);
-  else if (d.startsWith('216') && d.length === 11) d = d.slice(3);
-  return /^[2-9]\d{7}$/.test(d) ? d : null;
-};
-
-export const findCustomerByPhone = (phone: string): { id: string; first_name: string; kind: string } | undefined => {
-  const rows = db.prepare("SELECT id, first_name, kind, phone FROM customers WHERE status = 'active' AND phone IS NOT NULL").all() as { id: string; first_name: string; kind: string; phone: string }[];
-  return rows.find((r) => normalizeTnPhone(r.phone) === phone);
-};
+// Phone helpers are shared with the ardoise and the bookings (one customer record per phone).
+export { normalizeTnPhone, findCustomerByPhone } from '../lib/customerLink.js';
+import { normalizeTnPhone, findCustomerByPhone } from '../lib/customerLink.js';
 
 const loyaltyCustomerId = (req: Request): string | null => {
   const token = req.cookies?.[LOYALTY_COOKIE];
@@ -90,7 +80,7 @@ clientLoyaltyRouter.post('/loyalty/card', rateLimit('loyalty-card', 8, 60 * 60_0
     db.prepare(
       `INSERT INTO customers (id, first_name, last_name, email, phone, status, kind, created_at, updated_at) VALUES (?, ?, '', ?, ?, 'active', 'phone', ?, ?)`
     ).run(id, body.firstName || 'Client', `tel-${phone}@sans-compte.cafenoir.tn`, phone, now, now);
-    customer = { id, first_name: body.firstName || 'Client', kind: 'phone' };
+    customer = { id, first_name: body.firstName || 'Client', last_name: '', kind: 'phone' };
   }
   remember(res, customer.id);
   // This phone's table: its orders and the open bill now earn points for this guest.
