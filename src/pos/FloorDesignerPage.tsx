@@ -459,7 +459,7 @@ export const FloorDesignerPage: React.FC = () => {
                   </div>
                 )}
                 {/* Phone and tablet: catalogue, properties and 2D / 3D at hand */}
-                <div className="lg:hidden absolute right-4 bottom-4 flex flex-col gap-2">
+                <div className="lg:hidden absolute right-5 top-5 z-10 flex flex-col gap-2">
                   <button type="button" onClick={() => setLeftOpen(true)} className="w-12 h-12 rounded-full bg-gray-900 text-white shadow-lg flex items-center justify-center" aria-label="Ouvrir le catalogue"><LayoutGrid size={19} /></button>
                   <button type="button" onClick={() => setRightOpen(true)} className="w-12 h-12 rounded-full bg-white border border-gray-200 shadow-lg flex items-center justify-center" aria-label="Ouvrir les propriétés"><SlidersHorizontal size={19} /></button>
                   <button type="button" onClick={() => setView(view === '2d' ? '3d' : '2d')} className="sm:hidden w-12 h-12 rounded-full bg-white border border-gray-200 shadow-lg text-xs font-bold" aria-label="Basculer 2D / 3D">{view === '2d' ? '3D' : '2D'}</button>
