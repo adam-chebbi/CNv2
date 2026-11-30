@@ -84,6 +84,8 @@ export const findConflict = (tableId: string, date: string, time: string, durati
   }) ?? null;
 };
 
+const requestedOf = (r: ReservationRow): string | null => (r as ReservationRow & { requested_table_id?: string | null }).requested_table_id ?? null;
+
 const tableName = (tableId: string | null): string | null =>
   tableId ? ((db.prepare('SELECT name FROM dining_tables WHERE id = ?').get(tableId) as { name: string } | undefined)?.name ?? null) : null;
 
@@ -334,7 +336,8 @@ reservationsRouter.post('/reservations/:id/status', requirePermission('reservati
   const user = req.user!;
   if (!TRANSITIONS[r.status].includes(body.status)) throw new ApiError(409, 'Changement d’état non autorisé pour cette réservation.');
   if (body.status === 'rejected' && !body.note) throw new ApiError(400, 'Indiquez la raison du refus.');
-  const tableId = body.tableId ?? r.table_id;
+  // The table the guest picked on the plan is kept when the team confirms without changing it.
+  const tableId = body.tableId ?? r.table_id ?? requestedOf(r);
   if (body.status === 'confirmed') assertTableFree(tableId, r.date, r.time, r.duration_min, r.id);
   if (body.status === 'arrived' && !tableId) throw new ApiError(400, 'Choisissez la table où installer les clients.');
   if (body.status === 'arrived' && !hasPermission(user, 'visits:manage')) throw new ApiError(403, "Vous n'avez pas la permission d'ouvrir une table.");
@@ -396,9 +399,9 @@ registerActionProvider((user) => {
     id: `reservation:${r.id}`,
     kind: 'reservation' as const,
     title: r.change_request ? `Modification demandée — ${r.name}` : `Réservation à confirmer — ${r.name}`,
-    detail: `${r.date} à ${r.time} · ${r.people} pers.${r.change_request ? ` · « ${r.change_request} »` : ''}`,
+    detail: `${r.date} à ${r.time} · ${r.people} pers.${requestedOf(r) && !r.table_id ? ` · table choisie sur le plan : ${tableName(requestedOf(r))}` : ''}${r.change_request ? ` · « ${r.change_request} »` : ''}`,
     tableId: null,
-    tableName: tableName(r.table_id),
+    tableName: tableName(r.table_id ?? requestedOf(r)),
     status: r.status,
     createdAt: r.created_at,
     refId: r.id,

@@ -76,6 +76,15 @@ test('booking on the plan: future only, table chosen, always confirmed by the te
   assert.equal(booked.body.status, 'pending');
   const again = await phone.get(`/api/client/reservations/plan?date=${tomorrow}&time=12:30&people=3`);
   assert.equal(again.body.tables.find((t: { id: string }) => t.id === tableId).status, 'taken', 'a requested table is held');
+  // The team sees the chosen table, and confirming keeps it.
+  const actions = (await boss.get('/api/pos/actions')).body as { refId: string; detail: string; tableName: string | null }[];
+  const item = actions.find((x) => x.refId === booked.body.id)!;
+  assert.match(item.detail, /table choisie sur le plan : T1/);
+  const staffView = (await boss.get(`/api/pos/reservations?from=${tomorrow}&to=${tomorrow}`)).body as { id: string; requestedTableName: string }[];
+  assert.equal(staffView.find((r) => r.id === booked.body.id)!.requestedTableName, 'T1');
+  const confirmed = await boss.post(`/api/pos/reservations/${booked.body.id}/status`, { status: 'confirmed' });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.tableId, tableId, 'confirmed on the table the guest picked');
 });
 
 test('loyalty and history by phone, without an account; accounts are retired', async () => {

@@ -51,7 +51,7 @@ const ReservationForm: React.FC<{ initial?: Reservation; date: string; onClose: 
     time: initial?.time ?? '20:00',
     people: initial?.people ?? 2,
     comment: initial?.comment ?? '',
-    tableId: initial?.tableId ?? null,
+    tableId: initial?.tableId ?? initial?.requestedTableId ?? null,
   });
   const { busy, error, run } = useAction();
   const set = (patch: Partial<ReservationInput>) => setForm({ ...form, ...patch });
@@ -107,7 +107,8 @@ const ReservationForm: React.FC<{ initial?: Reservation; date: string; onClose: 
 
 const Decision: React.FC<{ r: Reservation; onClose: () => void; onDone: () => void }> = ({ r, onClose, onDone }) => {
   const { hasPermission } = useAuth();
-  const [tableId, setTableId] = useState<string | null>(r.tableId);
+  // The table the guest chose on the plan (public site) is pre-selected; the team can change it.
+  const [tableId, setTableId] = useState<string | null>(r.tableId ?? r.requestedTableId ?? null);
   const [note, setNote] = useState('');
   const { busy, error, run } = useAction();
   const act = (status: string) => run(async () => { await posApi.reservationStatus(r.id, status, note.trim() || undefined, tableId ?? undefined); onDone(); });
@@ -118,6 +119,9 @@ const Decision: React.FC<{ r: Reservation; onClose: () => void; onDone: () => vo
         <p><Phone size={13} className="inline" /> <a className="text-emerald-700 underline" href={`tel:${r.phone}`}>{r.phone}</a> {r.email && `· ${r.email}`}</p>
         <p>{r.people} personne(s) · <Badge tone={TONE[r.status]}>{RESERVATION_LABELS[r.status]}</Badge> · {r.source === 'online' ? 'En ligne' : 'Téléphone'}</p>
         {r.comment && <p>« {r.comment} »</p>}
+        {r.requestedTableName && !r.tableId && (
+          <p className="p-2 rounded-lg bg-emerald-50 text-emerald-900">Table choisie par le client sur le plan : <strong>{r.requestedTableName}</strong> (pré-sélectionnée ci-dessous).</p>
+        )}
         {r.changeRequest && <p className="p-2 rounded-lg bg-amber-50 text-amber-800">Modification demandée : « {r.changeRequest} »</p>}
       </div>
       {['pending', 'confirmed'].includes(r.status) && (
@@ -210,7 +214,7 @@ export const ReservationsPage: React.FC = () => {
               <li key={r.id} className="py-2 flex flex-wrap items-center gap-3 text-sm">
                 <span className="w-14 font-bold tabular-nums">{r.time}</span>
                 <span className="flex-1 min-w-[160px]">
-                  {r.name} · {r.people} pers. {r.tableName && <span className="text-gray-500">· {r.tableName}</span>}{!r.tableName && r.requestedTableName && <span className="text-gray-500">· table souhaitée : {r.requestedTableName}</span>}
+                  {r.name} · {r.people} pers. {r.tableName && <span className="text-gray-500">· {r.tableName}</span>}{!r.tableName && r.requestedTableName && <span className="font-semibold text-emerald-700">· table choisie sur le plan : {r.requestedTableName}</span>}
                   {r.comment && <span className="block text-xs text-gray-500">« {r.comment} »</span>}
                 </span>
                 <Badge tone={TONE[r.status]}>{RESERVATION_LABELS[r.status]}</Badge>

@@ -637,6 +637,7 @@ export interface Reservation {
   status: 'pending' | 'confirmed' | 'rejected' | 'cancelled' | 'arrived' | 'no_show' | 'completed';
   tableId: string | null;
   tableName: string | null;
+  requestedTableId?: string | null;
   requestedTableName?: string | null;
   source: 'online' | 'phone' | 'walk_in';
   changeRequest: string | null;
