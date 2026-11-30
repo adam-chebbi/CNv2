@@ -303,7 +303,9 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
           const bx = Math.max(t.width, t.height) / 2 + 16;
           const by = -Math.max(t.width, t.height) / 2 - 16;
           return (
-            <g key={`${l.icon}-${l.level ?? 0}`} transform={`translate(${bx} ${by})`} className="fx-pop" style={{ pointerEvents: 'none' }}>
+            // The CSS pop animation sets `transform`: it lives on an inner group so the position stays.
+            <g key={`${l.icon}-${l.level ?? 0}`} transform={`translate(${bx} ${by})`} style={{ pointerEvents: 'none' }}>
+              <g className="fx-pop">
               <circle r={19} fill={color} stroke="#fff" strokeWidth={4} className={l.level === 2 ? 'fx-pulse-fast' : undefined} />
               <Icon x={-10.5} y={-10.5} width={21} height={21} color="#fff" strokeWidth={2.4} />
               {l.badge && (
@@ -312,6 +314,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
                   <text x={7} y={1} dominantBaseline="central" fontSize={15} fontWeight={700} fill="#fff">{l.badge}</text>
                 </g>
               )}
+              </g>
             </g>
           );
         })()}
