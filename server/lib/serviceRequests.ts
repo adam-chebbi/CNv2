@@ -77,8 +77,21 @@ export const createServiceRequest = (visitId: string, tableId: string, type: Ser
 };
 
 // Floor plan colours: waiter called, bill requested.
+// Floor plan colours: waiter called, bill requested, since when and why (escalation, reason shown).
 registerTableStateProvider((_tableId, visitId) => {
-  if (!visitId) return { waiterCalled: Boolean(db.prepare("SELECT 1 FROM table_calls WHERE table_id = ? AND status != 'done'").get(_tableId)), billRequested: false };
-  const rows = db.prepare("SELECT type FROM service_requests WHERE visit_id = ? AND status != 'done'").all(visitId) as { type: ServiceRequestType }[];
-  return { waiterCalled: rows.some((r) => r.type === 'call_waiter'), billRequested: rows.some((r) => r.type === 'bill') };
+  if (!visitId) {
+    const call = db.prepare("SELECT created_at, reason FROM table_calls WHERE table_id = ? AND status != 'done' ORDER BY created_at LIMIT 1").get(_tableId) as { created_at: string; reason: string | null } | undefined;
+    return { waiterCalled: Boolean(call), billRequested: false, callSince: call?.created_at ?? null, callReason: call ? reasonLabel(call.reason) : null };
+  }
+  const rows = db.prepare("SELECT type, created_at, reason FROM service_requests WHERE visit_id = ? AND status != 'done' ORDER BY created_at").all(visitId) as { type: ServiceRequestType; created_at: string; reason: string | null }[];
+  const call = rows.find((r) => r.type === 'call_waiter');
+  const bill = rows.find((r) => r.type === 'bill');
+  return {
+    waiterCalled: Boolean(call),
+    billRequested: Boolean(bill),
+    callSince: call?.created_at ?? null,
+    callReason: call ? reasonLabel(call.reason) : null,
+    billSince: bill?.created_at ?? null,
+    billReason: bill ? reasonLabel(bill.reason) : null,
+  };
 });

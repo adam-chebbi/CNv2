@@ -9,14 +9,20 @@ export type PosEventType =
   | 'cash.changed'
   | 'reservations.changed'
   | 'print.changed'
-  | 'display.changed';
+  | 'display.changed'
+  // Something happened at one table (animated on the floor plan): never any personal data.
+  | 'table.signal';
 
 export interface PosEvent {
   type: PosEventType;
   visitId?: string;
   orderId?: string;
   destination?: string;
+  tableId?: string;
+  signal?: TableSignal;
 }
+
+export type TableSignal = 'qr_order' | 'call' | 'bill' | 'ready' | 'seated';
 
 // Calls `onEvent` whenever the server announces a change of one of `types` (Server-Sent Events on
 // /api/events). If the stream is unavailable (proxy, flaky network), the screen still converges:

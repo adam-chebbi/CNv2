@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
-import { emitPosEvent } from '../lib/events.js';
+import { emitPosEvent, signalTable } from '../lib/events.js';
 import { runIdempotent } from '../lib/idempotency.js';
 import { rateLimit } from '../lib/rateLimit.js';
 import { currentCustomerId, guestCustomerId, sha256 } from '../lib/clientIdentity.js';
@@ -161,7 +161,10 @@ clientRouter.post('/tables/:qrToken/join', rateLimit('visit-join', 20, 10 * 60_0
   let visit = openVisitOf(table.id);
   if (location) {
     assertInsideCafe(location);
-    if (!visit) visit = db.transaction(() => openVisit(table.id, null, { id: 'qr', name: `Client — ${table.name}` }))() as unknown as VisitRow;
+    if (!visit) {
+      visit = db.transaction(() => openVisit(table.id, null, { id: 'qr', name: `Client — ${table.name}` }))() as unknown as VisitRow;
+      signalTable(table.id, 'seated');
+    }
     if (!visit) throw new ApiError(409, "Cette table n'est pas encore ouverte. Demandez à notre équipe.");
     emitPosEvent({ type: 'floor.changed' });
   } else {
@@ -268,6 +271,7 @@ clientRouter.post('/tables/:qrToken/orders', rateLimit('qr-order', 30, 10 * 60_0
     return { status: 201, body: orderView(order) };
   });
   if (created) {
+    signalTable(table.id, 'qr_order');
     emitPosEvent({ type: 'orders.changed', visitId: device.visitId });
     emitPosEvent({ type: 'actions.changed' });
     emitPosEvent({ type: 'floor.changed' });
@@ -297,6 +301,7 @@ clientRouter.post('/tables/:qrToken/requests', rateLimit('service-request', 30, 
   const table = tableByToken(req.params.qrToken);
   const device = requireJoined(req, table);
   const request = db.transaction(() => createServiceRequest(device.visitId, table.id, type, reason))();
+  signalTable(table.id, type === 'bill' ? 'bill' : 'call');
   emitPosEvent({ type: 'actions.changed' });
   emitPosEvent({ type: 'floor.changed' });
   res.status(201).json(request);
@@ -316,6 +321,7 @@ clientRouter.post('/tables/:qrToken/call', rateLimit('table-call', 6, 10 * 60_00
     if (active) db.prepare('UPDATE table_calls SET press_count = press_count + 1, reason = ? WHERE id = ?').run(merged(active.reason), active.id);
     else db.prepare("INSERT INTO table_calls (id, table_id, status, reason, created_at) VALUES (?, ?, 'open', ?, ?)").run(randomUUID(), table.id, reason ?? null, new Date().toISOString());
   }
+  signalTable(table.id, 'call');
   emitPosEvent({ type: 'actions.changed' });
   emitPosEvent({ type: 'floor.changed' });
   res.status(201).json({ ok: true });

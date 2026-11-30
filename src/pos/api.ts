@@ -477,9 +477,16 @@ export interface LiveTable extends FloorTable {
   accessible: boolean;
   visit: { id: string; openedAt: string; covers?: number | null; joinCode?: string; primaryWaiter?: string | null; status: string } | null;
   pendingOrders: number;
+  pendingSince?: string | null;
+  readyCount?: number;
+  readySince?: string | null;
   billTotalMil: number;
   billPaidMil: number;
   waiterCalled?: boolean;
+  callSince?: string | null;
+  callReason?: string | null;
+  billSince?: string | null;
+  billReason?: string | null;
   longOpen?: boolean;
   billRequested?: boolean;
   pendingCancellations?: number;

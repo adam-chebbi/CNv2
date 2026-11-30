@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { buildTableLook, useTableSignals } from '../floor/tableLook';
 import { Bell, CalendarClock, Hash, Lock, Receipt, ShoppingBag, Users } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { posApi, type FloorAsset, type FloorState, type LiveTable } from '../api';
@@ -49,22 +50,8 @@ export const PlanScreen: React.FC<{
   const [notice, setNotice] = useState<string | null>(null);
 
   const attention = (t: LiveTable) => t.accessible && (t.pendingOrders > 0 || t.billRequested || t.waiterCalled);
-  const look = useCallback(
-    (t: { id: string }): TableLook => {
-      const live = floor?.tables.find((x) => x.id === t.id);
-      if (!live) return { fill: '#fff', stroke: '#999' };
-      const state = tableState(live);
-      const c = COLORS[state];
-      const lines: string[] = [];
-      if (live.visit && live.accessible) {
-        lines.push(`${elapsed(live.visit.openedAt, now)}${live.visit.covers ? ` · ${live.visit.covers} p.` : ''}`);
-        if (live.visit.primaryWaiter) lines.push(live.visit.primaryWaiter.split(' ')[0]);
-        if (live.longOpen) lines.push('⚠ ouverte longtemps');
-      } else if (!live.visit && live.upcomingReservation) lines.push(`Résa ${live.upcomingReservation.time}`);
-      return { fill: c.fill, stroke: live.longOpen && live.accessible && state === 'busy' ? '#d97706' : c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
-    },
-    [floor, now]
-  );
+  const signals = useTableSignals();
+  const look = useCallback((t: { id: string }): TableLook => buildTableLook(floor?.tables.find((x) => x.id === t.id), now, signals[t.id]), [floor, now, signals]);
 
   const tap = (t: LiveTable) => {
     if (!t.accessible) {

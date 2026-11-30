@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -28,6 +28,9 @@ const textureLoader = new THREE.TextureLoader();
 textureLoader.setCrossOrigin('anonymous');
 const gltfLoader = new GLTFLoader();
 const models = new Map<string, Promise<THREE.Group>>();
+// Render on demand: a texture or a model arriving later asks every open view for one new frame.
+const invalidators = new Set<(shadows?: boolean) => void>();
+const invalidateAll = () => invalidators.forEach((f) => f(true));
 
 const surface = (key: string | null | undefined, assets: FloorAsset[], fallback: string, sizeCm: [number, number]): THREE.MeshStandardMaterial => {
   const m = resolveMaterial(key, assets);
@@ -35,7 +38,7 @@ const surface = (key: string | null | undefined, assets: FloorAsset[], fallback:
   if (key && m.url) {
     let tex = textures.get(m.url);
     if (!tex) {
-      tex = textureLoader.load(m.url, undefined, undefined, () => undefined);
+      tex = textureLoader.load(m.url, invalidateAll, undefined, () => undefined);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -50,25 +53,43 @@ const surface = (key: string | null | undefined, assets: FloorAsset[], fallback:
   return mat;
 };
 
-const label = (text: string, sub?: string): THREE.Sprite => {
+// Table label drawn at 2x and filtered with mipmaps, so it stays crisp close up and steady far away.
+const label = (text: string, sub?: string, accent?: string | null): THREE.Sprite => {
+  const k = 2;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 128;
+  canvas.width = 256 * k;
+  canvas.height = 128 * k;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.scale(k, k);
+  ctx.shadowColor = 'rgba(0,0,0,0.18)';
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.beginPath();
   ctx.roundRect(8, 8, 240, sub ? 112 : 80, 24);
   ctx.fill();
-  ctx.fillStyle = '#1f2937';
-  ctx.font = 'bold 52px system-ui, sans-serif';
+  ctx.shadowBlur = 0;
+  if (accent) {
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(8, 8, 12, sub ? 112 : 80, [24, 0, 0, 24]);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#111827';
+  ctx.font = '700 52px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 48);
+  ctx.fillText(text, 132, 48);
   if (sub) {
-    ctx.font = '30px system-ui, sans-serif';
-    ctx.fillText(sub, 128, 96);
+    ctx.fillStyle = '#374151';
+    ctx.font = '500 28px system-ui, sans-serif';
+    ctx.fillText(sub.length > 16 ? `${sub.slice(0, 15)}…` : sub, 132, 94);
   }
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false }));
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
   sprite.scale.set(0.6, 0.3, 1);
   sprite.renderOrder = 10;
   return sprite;
@@ -139,6 +160,7 @@ const buildElement = (el: FloorElement, assets: FloorAsset[]): THREE.Object3D =>
           });
           g.remove(placeholder);
           g.add(obj);
+          invalidateAll();
         }).catch(() => undefined);
       }
       break;
@@ -147,7 +169,7 @@ const buildElement = (el: FloorElement, assets: FloorAsset[]): THREE.Object3D =>
       const img = imageAssetUrl(el.assetId, assets);
       if (img) {
         // Picture stretched once over the footprint (rug, sign, logo), lying at its height.
-        const tex = textureLoader.load(img, undefined, undefined, () => undefined);
+        const tex = textureLoader.load(img, invalidateAll, undefined, () => undefined);
         tex.colorSpace = THREE.SRGBColorSpace;
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.85 }));
         plane.rotation.x = -Math.PI / 2;
@@ -173,33 +195,23 @@ const buildElement = (el: FloorElement, assets: FloorAsset[]): THREE.Object3D =>
   return g;
 };
 
+// One table without its chairs (the chairs of the whole room are two instanced meshes).
 const buildTable = (t: PlanTable, l: TableLook, assets: FloorAsset[]): THREE.Group => {
   const g = new THREE.Group();
   g.userData.tableId = t.id;
   const w = t.width * M;
   const d = t.height * M;
   const topMat = surface(t.material, assets, l.fill, [t.width, t.height]);
-  const top = t.shape === 'round' ? new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 0.04, 32), topMat) : box(w, 0.04, d, topMat);
+  const top = t.shape === 'round' ? new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, 0.04, 40), topMat) : box(w, 0.04, d, topMat);
   if (t.shape === 'round') top.scale.z = d / w;
   top.position.y = 0.75;
   top.castShadow = true;
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.73, 12), new THREE.MeshStandardMaterial({ color: '#2f2f33', metalness: 0.6, roughness: 0.4 }));
+  const leg = new THREE.Mesh(LEG_GEOMETRY, LEG_MATERIAL);
   leg.position.y = 0.365;
+  leg.castShadow = true;
   g.add(top, leg);
-  const chairMat = new THREE.MeshStandardMaterial({ color: '#6b4f3a', roughness: 0.8 });
-  for (const c of chairPositions(t)) {
-    const chair = new THREE.Group();
-    const seat = box(0.4, 0.05, 0.4, chairMat);
-    seat.position.y = 0.45;
-    const back = box(0.4, 0.4, 0.05, chairMat);
-    back.position.set(0, 0.67, 0.18);
-    chair.add(seat, back);
-    chair.position.set(c.x * M, 0, c.y * M);
-    chair.rotation.y = (-c.angle * Math.PI) / 180;
-    g.add(chair);
-  }
   if (l.halo) {
-    const ring = new THREE.Mesh(new THREE.CircleGeometry(Math.max(w, d) / 2 + 0.45, 40), new THREE.MeshBasicMaterial({ color: l.halo, transparent: true, opacity: 0.45 }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(Math.max(w, d) / 2 + 0.3, Math.max(w, d) / 2 + 0.5, 48), new THREE.MeshBasicMaterial({ color: l.halo, transparent: true, opacity: 0.55, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.004;
     ring.userData.pulse = Boolean(l.pulse);
@@ -208,7 +220,7 @@ const buildTable = (t: PlanTable, l: TableLook, assets: FloorAsset[]): THREE.Gro
   g.rotation.y = (-t.rotation * Math.PI) / 180;
   const holder = new THREE.Group();
   holder.add(g);
-  const tag = label(t.name, l.lines?.[0]);
+  const tag = label(t.name, l.lines?.[0], l.halo ?? null);
   tag.position.y = 1.45;
   holder.add(tag);
   holder.position.set((t.x + t.width / 2) * M, 0, (t.y + t.height / 2) * M);
@@ -217,19 +229,85 @@ const buildTable = (t: PlanTable, l: TableLook, assets: FloorAsset[]): THREE.Gro
   return holder;
 };
 
+const LEG_GEOMETRY = new THREE.CylinderGeometry(0.03, 0.05, 0.73, 12);
+const LEG_MATERIAL = new THREE.MeshStandardMaterial({ color: '#2f2f33', metalness: 0.6, roughness: 0.4 });
+const SEAT_GEOMETRY = new THREE.BoxGeometry(0.4, 0.05, 0.4);
+const BACK_GEOMETRY = new THREE.BoxGeometry(0.4, 0.4, 0.05);
+const CHAIR_MATERIAL = new THREE.MeshStandardMaterial({ color: '#6b4f3a', roughness: 0.8 });
+
+// Every chair of the room in two draw calls (seats and backs), whatever the number of tables.
+const buildChairs = (tables: PlanTable[]): THREE.Group => {
+  const all: THREE.Matrix4[][] = [[], []];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const t of tables) {
+    const tableQ = new THREE.Quaternion().setFromAxisAngle(up, (-t.rotation * Math.PI) / 180);
+    const centre = new THREE.Vector3((t.x + t.width / 2) * M, 0, (t.y + t.height / 2) * M);
+    for (const c of chairPositions(t)) {
+      q.setFromAxisAngle(up, (-c.angle * Math.PI) / 180).premultiply(tableQ);
+      const base = new THREE.Vector3(c.x * M, 0, c.y * M).applyQuaternion(tableQ).add(centre);
+      all[0].push(m.clone().compose(base.clone().add(new THREE.Vector3(0, 0.45, 0)), q, new THREE.Vector3(1, 1, 1)));
+      const backOffset = new THREE.Vector3(0, 0.67, 0.18).applyQuaternion(q);
+      all[1].push(m.clone().compose(base.clone().add(backOffset), q, new THREE.Vector3(1, 1, 1)));
+    }
+  }
+  const group = new THREE.Group();
+  [SEAT_GEOMETRY, BACK_GEOMETRY].forEach((geo, i) => {
+    if (all[i].length === 0) return;
+    const inst = new THREE.InstancedMesh(geo, CHAIR_MATERIAL, all[i].length);
+    all[i].forEach((mat, j) => inst.setMatrixAt(j, mat));
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    inst.instanceMatrix.needsUpdate = true;
+    group.add(inst);
+  });
+  group.userData.shared = true;
+  return group;
+};
+
+const disposeTree = (root: THREE.Object3D) =>
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.geometry && mesh.geometry !== LEG_GEOMETRY && mesh.geometry !== SEAT_GEOMETRY && mesh.geometry !== BACK_GEOMETRY) mesh.geometry.dispose();
+    const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+    mats.forEach((mat) => {
+      if (mat === LEG_MATERIAL || mat === CHAIR_MATERIAL) return;
+      (mat as THREE.MeshStandardMaterial).map?.dispose();
+      (mat as THREE.SpriteMaterial).map?.dispose();
+      mat.dispose();
+    });
+  });
+
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, className, onDropItem }) => {
   const host = useRef<HTMLDivElement>(null);
-  const state = useRef<{ renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; controls: OrbitControls; content: THREE.Group } | null>(null);
+  const state = useRef<{
+    renderer: THREE.WebGLRenderer;
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    controls: OrbitControls;
+    room: THREE.Group;
+    chairs: THREE.Group;
+    tableLayer: THREE.Group;
+    tables: Map<string, { key: string; obj: THREE.Object3D }>;
+    pulses: Set<THREE.MeshBasicMaterial>;
+    invalidate: (shadows?: boolean) => void;
+  } | null>(null);
   const onTableRef = useRef(onTable);
   onTableRef.current = onTable;
 
-  // Renderer, camera, lights and controls live as long as the component.
+  // Renderer, camera, lights and controls live as long as the component. A frame is drawn only when
+  // something changes: camera move, new data, a texture arriving, or a pulsing alert.
   useEffect(() => {
     const el = host.current!;
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    let ratio = Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(ratio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     el.appendChild(renderer.domElement);
@@ -247,9 +325,42 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.radius = 4;
     scene.add(sun, sun.target);
-    const content = new THREE.Group();
-    scene.add(content);
-    state.current = { renderer, scene, camera, controls, content };
+    const room = new THREE.Group();
+    const chairs = new THREE.Group();
+    const tableLayer = new THREE.Group();
+    scene.add(room, chairs, tableLayer);
+
+    let frame = 0;
+    let slowFrames = 0;
+    let last = 0;
+    const pulses = new Set<THREE.MeshBasicMaterial>();
+    const invalidate = (shadows?: boolean) => {
+      if (shadows) renderer.shadowMap.needsUpdate = true;
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    const tick = (time: number) => {
+      frame = 0;
+      const moving = controls.update();
+      if (pulses.size && !reducedMotion()) {
+        const o = 0.3 + 0.25 * (1 + Math.sin(time / 250));
+        pulses.forEach((m) => (m.opacity = o));
+      }
+      renderer.render(scene, camera);
+      // Adaptive quality: a device that cannot keep up gets a lower pixel ratio, once.
+      if (last && time - last > 28 && ratio > 1) {
+        if (++slowFrames > 45) {
+          ratio = Math.max(1, ratio - 0.5);
+          renderer.setPixelRatio(ratio);
+          slowFrames = 0;
+        }
+      } else slowFrames = Math.max(0, slowFrames - 1);
+      last = moving || pulses.size ? time : 0;
+      if (moving || (pulses.size && !reducedMotion())) invalidate();
+    };
+    const onCameraChange = () => invalidate();
+    controls.addEventListener('change', onCameraChange);
+    invalidators.add(invalidate);
+    state.current = { renderer, scene, camera, controls, room, chairs, tableLayer, tables: new Map(), pulses, invalidate };
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = el;
@@ -258,6 +369,7 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
       renderer.domElement.style.height = '100%';
       camera.aspect = w / Math.max(h, 1);
       camera.updateProjectionMatrix();
+      invalidate();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
@@ -270,7 +382,7 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
       const r = renderer.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-      for (const hit of ray.intersectObjects(content.children, true)) {
+      for (const hit of ray.intersectObjects(tableLayer.children, true)) {
         let o: THREE.Object3D | null = hit.object;
         while (o && !o.userData.tableId) o = o.parent;
         if (o) {
@@ -282,21 +394,12 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);
 
-    let frame = 0;
-    const tick = (time: number) => {
-      frame = requestAnimationFrame(tick);
-      controls.update();
-      const pulse = 0.3 + 0.25 * (1 + Math.sin(time / 250));
-      content.traverse((o) => {
-        if (o.userData.pulse) ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = pulse;
-      });
-      renderer.render(scene, camera);
-    };
-    frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
+      invalidators.delete(invalidate);
       ro.disconnect();
       controls.dispose();
+      [room, chairs, tableLayer].forEach(disposeTree);
       renderer.dispose();
       el.removeChild(renderer.domElement);
       state.current = null;
@@ -321,29 +424,23 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
     cam.top = span;
     cam.bottom = -span;
     cam.updateProjectionMatrix();
+    s.renderer.shadowMap.needsUpdate = true;
+    s.invalidate();
   }, [geometry.widthCm, geometry.depthCm]);
 
-  // Content is rebuilt when the plan or the table states change (a few hundred meshes at most).
+  // The room (floor, walls, decor): rebuilt only when the plan itself changes.
   useEffect(() => {
     const s = state.current;
     if (!s) return;
-    s.content.traverse((o) => {
-      const mesh = o as THREE.Mesh;
-      mesh.geometry?.dispose();
-      const mats = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
-      mats.forEach((m) => {
-        (m as THREE.MeshStandardMaterial).map?.dispose();
-        m.dispose();
-      });
-    });
-    s.content.clear();
+    disposeTree(s.room);
+    s.room.clear();
     const W = geometry.widthCm * M;
     const D = geometry.depthCm * M;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), surface(geometry.floorMaterial, assets, '#efe7dc', [geometry.widthCm, geometry.depthCm]));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(W / 2, 0, D / 2);
     floor.receiveShadow = true;
-    s.content.add(floor);
+    s.room.add(floor);
     // Back walls full height, front walls low so the camera always sees inside.
     const wallMat = new THREE.MeshStandardMaterial({ color: geometry.wallColor, roughness: 0.9 });
     const H = geometry.wallHeightCm * M;
@@ -357,11 +454,60 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
     for (const [x, h, z, w, d] of walls) {
       const wall = box(w, h, d, wallMat);
       wall.position.set(x, h / 2, z);
-      s.content.add(wall);
+      s.room.add(wall);
     }
-    elements.forEach((e) => s.content.add(buildElement(e, assets)));
-    tables.forEach((tb) => s.content.add(buildTable(tb, look?.(tb) ?? { fill: '#f5efe6', stroke: '#8b6b4a' }, assets)));
-  }, [geometry, tables, elements, assets, look]);
+    elements.forEach((e) => s.room.add(buildElement(e, assets)));
+    s.renderer.shadowMap.needsUpdate = true;
+    s.invalidate();
+  }, [geometry, elements, assets]);
+
+  // Chairs: recomputed only when the table layout changes (not when a table changes state).
+  const layoutKey = useMemo(() => tables.map((t) => `${t.id}:${t.x}:${t.y}:${t.width}:${t.height}:${t.rotation}:${t.shape}:${t.chairs ?? t.capacity}`).join('|'), [tables]);
+  useEffect(() => {
+    const s = state.current;
+    if (!s) return;
+    disposeTree(s.chairs);
+    s.chairs.clear();
+    s.chairs.add(buildChairs(tables));
+    s.renderer.shadowMap.needsUpdate = true;
+    s.invalidate();
+  }, [layoutKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Tables: only a table whose data or state changed is rebuilt; the rest stays on the GPU.
+  useEffect(() => {
+    const s = state.current;
+    if (!s) return;
+    const seen = new Set<string>();
+    let geometryChanged = false;
+    for (const tb of tables) {
+      const l = look?.(tb) ?? { fill: '#f5efe6', stroke: '#8b6b4a' };
+      const key = JSON.stringify([tb.x, tb.y, tb.width, tb.height, tb.rotation, tb.shape, tb.name, tb.material, l.fill, l.halo, l.pulse, l.dim, l.lines?.[0]]);
+      seen.add(tb.id);
+      const prev = s.tables.get(tb.id);
+      if (prev && prev.key === key) continue;
+      if (prev) {
+        s.tableLayer.remove(prev.obj);
+        disposeTree(prev.obj);
+      }
+      const obj = buildTable(tb, l, assets);
+      s.tableLayer.add(obj);
+      s.tables.set(tb.id, { key, obj });
+      geometryChanged = geometryChanged || !prev || prev.key.split(',').slice(0, 6).join() !== key.split(',').slice(0, 6).join();
+    }
+    for (const [id, prev] of s.tables) {
+      if (seen.has(id)) continue;
+      s.tableLayer.remove(prev.obj);
+      disposeTree(prev.obj);
+      s.tables.delete(id);
+      geometryChanged = true;
+    }
+    s.pulses.clear();
+    s.tableLayer.traverse((o) => {
+      if (o.userData.pulse) s.pulses.add((o as THREE.Mesh).material as THREE.MeshBasicMaterial);
+    });
+    if (geometryChanged) s.renderer.shadowMap.needsUpdate = true;
+    s.invalidate();
+  }, [tables, look, assets]);
 
   // Dropping in 3D: the point of the floor under the cursor.
   const onDrop = (e: React.DragEvent) => {

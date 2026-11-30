@@ -134,6 +134,16 @@ floorRouter.get('/floor', requireAnyPermission('floor:view', 'floor:manage', 'po
     tables: tables.map((t) => {
       const accessible = seeAll || mine.has(t.id);
       const visit = openVisits.get(t.id);
+      // Since when the table waits (escalation on the plan) and the dishes ready to serve.
+      const waiting = visit
+        ? (db
+            .prepare(
+              `SELECT (SELECT MIN(created_at) FROM pos_orders WHERE visit_id = ? AND status IN ('pending_validation', 'awaiting_customer')) AS pending_since,
+                      (SELECT COUNT(*) FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id WHERE o.visit_id = ? AND l.status = 'active' AND l.prep_status = 'ready') AS ready_count,
+                      (SELECT MIN(l.ready_at) FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id WHERE o.visit_id = ? AND l.status = 'active' AND l.prep_status = 'ready') AS ready_since`
+            )
+            .get(visit.id, visit.id, visit.id) as { pending_since: string | null; ready_count: number; ready_since: string | null })
+        : null;
       const bill = visit
         ? (db.prepare("SELECT COALESCE(SUM(total_mil), 0) AS total, COALESCE(SUM(paid_mil), 0) AS paid FROM pos_sales WHERE visit_id = ? AND status = 'open'").get(visit.id) as {
             total: number;
@@ -146,6 +156,9 @@ floorRouter.get('/floor', requireAnyPermission('floor:view', 'floor:manage', 'po
         accessible,
         visit: visit && accessible ? serializeVisit(visit, true) : visit ? { id: visit.id, openedAt: visit.opened_at, status: 'open' } : null,
         pendingOrders: visit ? pendingOrdersOfVisit(visit.id) : 0,
+        pendingSince: waiting?.pending_since ?? null,
+        readyCount: accessible ? waiting?.ready_count ?? 0 : 0,
+        readySince: accessible ? waiting?.ready_since ?? null : null,
         billTotalMil: bill?.total ?? 0,
         billPaidMil: bill?.paid ?? 0,
         ...floorExtensions(t.id, visit?.id ?? null),

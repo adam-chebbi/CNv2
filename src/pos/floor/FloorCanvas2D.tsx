@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus } from 'lucide-react';
+import { Bell, CalendarClock, Check, Clock, Hand, Maximize2, Minus, Plus, ReceiptText } from 'lucide-react';
 import { chairPositions, snap, type AreaGeometry, type FloorElement, type PlanTable } from '../../data/floorScene';
 import type { FloorAsset } from '../api';
 import { backgroundUrl, imageAssetUrl, resolveMaterial, useImageSize } from './materials';
@@ -15,7 +15,17 @@ export interface TableLook {
   pulse?: boolean;
   lines?: string[];
   dim?: boolean;
+  // Live service view (see floor/tableLook.ts): an icon so the state never relies on colour alone,
+  // the waiting time, the escalation level, the last event (animated) and the focus highlight.
+  icon?: 'qr' | 'call' | 'bill' | 'ready' | 'reserved' | 'long';
+  level?: 0 | 1 | 2;
+  badge?: string;
+  fx?: { signal: 'qr_order' | 'call' | 'bill' | 'ready' | 'seated'; at: number } | null;
+  focus?: boolean;
 }
+
+const ICONS = { qr: Bell, call: Hand, bill: ReceiptText, ready: Check, reserved: CalendarClock, long: Clock } as const;
+const FX_COLOR: Record<string, string> = { qr_order: '#f97316', call: '#ef4444', bill: '#eab308', ready: '#059669', seated: '#0ea5e9' };
 
 export type Selection = { type: 'table' | 'element'; id: string } | null;
 
@@ -253,7 +263,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
       >
         <g transform={`rotate(${t.rotation})`}>
           {l.halo && (
-            <rect x={-t.width / 2 - 34} y={-t.height / 2 - 34} width={t.width + 68} height={t.height + 68} rx={t.shape === 'round' ? (t.width + 68) / 2 : 24} fill={l.halo} fillOpacity={0.28} className={l.pulse ? 'animate-pulse' : undefined} />
+            <rect x={-t.width / 2 - 34} y={-t.height / 2 - 34} width={t.width + 68} height={t.height + 68} rx={t.shape === 'round' ? (t.width + 68) / 2 : 24} fill={l.halo} fillOpacity={0.28} className={l.pulse ? (l.level === 2 ? 'fx-pulse-fast' : 'animate-pulse') : undefined} />
           )}
           {chairPositions(t).map((c, i) => (
             <rect key={i} x={c.x - 18} y={c.y - 16} width={36} height={32} rx={8} fill="#6b4f3a" fillOpacity={0.85} transform={`rotate(${c.angle} ${c.x} ${c.y})`} />
@@ -264,6 +274,19 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
             <rect x={-t.width / 2} y={-t.height / 2} width={t.width} height={t.height} rx={8} fill={top} stroke={l.stroke} strokeWidth={4} />
           )}
         </g>
+        {l.focus && <circle r={Math.max(t.width, t.height) / 2 + 60} fill="none" stroke="#059669" strokeWidth={10} className="fx-focus" style={{ pointerEvents: 'none' }} />}
+        {l.fx && l.fx.signal !== 'ready' &&
+          [0, 1, 2].map((i) => (
+            <circle
+              key={`${l.fx!.at}-${i}`}
+              r={Math.max(t.width, t.height) / 2 + 24}
+              fill="none"
+              stroke={FX_COLOR[l.fx!.signal]}
+              strokeWidth={8}
+              className="fx-ripple"
+              style={{ animationDelay: `${i * 0.55}s`, pointerEvents: 'none' }}
+            />
+          ))}
         <text textAnchor="middle" y={l.lines?.length ? -6 : 0} dominantBaseline="central" fontSize={Math.min(26, t.height / 2.6)} fontWeight={700} fill="#1f2937" style={{ pointerEvents: 'none' }}>
           {t.name}
         </text>
@@ -272,10 +295,51 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
             {line}
           </text>
         ))}
+        {l.icon && (() => {
+          const Icon = ICONS[l.icon];
+          const color = l.level === 2 ? '#dc2626' : l.level === 1 ? '#ea580c' : l.stroke;
+          const bx = Math.max(t.width, t.height) / 2 + 2;
+          const by = -Math.max(t.width, t.height) / 2 - 2;
+          return (
+            <g key={`${l.icon}-${l.level ?? 0}`} transform={`translate(${bx} ${by})`} className="fx-pop" style={{ pointerEvents: 'none' }}>
+              <circle r={22} fill={color} stroke="#fff" strokeWidth={4} className={l.level === 2 ? 'fx-pulse-fast' : undefined} />
+              <Icon x={-12} y={-12} width={24} height={24} color="#fff" strokeWidth={2.4} />
+              {l.badge && (
+                <g transform="translate(26 0)">
+                  <rect x={0} y={-13} width={l.badge.length * 9 + 14} height={26} rx={13} fill="#111827" fillOpacity={0.86} />
+                  <text x={7} y={1} dominantBaseline="central" fontSize={15} fontWeight={700} fill="#fff">{l.badge}</text>
+                </g>
+              )}
+            </g>
+          );
+        })()}
         {isSel && <rect x={-t.width / 2 - 8} y={-t.height / 2 - 8} width={t.width + 16} height={t.height + 16} fill="none" stroke="#059669" strokeWidth={3} strokeDasharray="8 6" transform={`rotate(${t.rotation})`} />}
       </g>
     );
   });
+
+  // A dish just became ready: the way from the bar (or the counter) to the table, for a few seconds.
+  const source = elements.find((e) => e.kind === 'bar') ?? elements.find((e) => e.kind === 'counter');
+  const routes = source
+    ? tables
+        .map((t) => ({ t, l: look?.(t) }))
+        .filter(({ l }) => l?.fx?.signal === 'ready')
+        .map(({ t, l }) => {
+          const sx = source.x + source.width / 2;
+          const sy = source.y + source.height / 2;
+          const tx = t.x + t.width / 2;
+          const ty = t.y + t.height / 2;
+          const mx = (sx + tx) / 2;
+          const my = Math.min(sy, ty) - 80;
+          return (
+            <g key={`route-${t.id}-${l!.fx!.at}`} style={{ pointerEvents: 'none' }}>
+              <path d={`M ${sx} ${sy} Q ${mx} ${my} ${tx} ${ty}`} fill="none" stroke="#059669" strokeOpacity={0.25} strokeWidth={14} strokeLinecap="round" />
+              <path d={`M ${sx} ${sy} Q ${mx} ${my} ${tx} ${ty}`} fill="none" stroke="#059669" strokeWidth={6} strokeLinecap="round" strokeDasharray="2 22" className="fx-dash" />
+              <circle cx={tx} cy={ty} r={14} fill="#059669" className="fx-pop" />
+            </g>
+          );
+        })
+    : [];
 
   return (
     <div
@@ -333,6 +397,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
         <rect x={-8} y={-8} width={geometry.widthCm + 16} height={geometry.depthCm + 16} fill="none" stroke={shade(geometry.wallColor)} strokeWidth={16} />
         {elementShapes.filter((_, i) => elements[i].kind === 'zone')}
         {elementShapes.filter((_, i) => elements[i].kind !== 'zone')}
+        {routes}
         {tableShapes}
       </svg>
       <div className={`absolute right-2 bottom-2 flex flex-col gap-1 ${fixed ? 'hidden' : ''}`}>

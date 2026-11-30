@@ -115,3 +115,22 @@ test('the customer API answers only through the public site', async () => {
     delete process.env.VITRINE_PROXY_KEY;
   }
 });
+
+test('live floor plan: each table event is signalled, with since when it waits', async () => {
+  const { onPosEvent } = await import('../lib/events.ts');
+  const seen: { tableId?: string; signal?: string }[] = [];
+  const stop = onPosEvent((e) => e.type === 'table.signal' && seen.push({ tableId: e.tableId, signal: e.signal }));
+  const code = slotOf(tableId);
+  const phone = new ApiClient(ctx.baseUrl);
+  await phone.post(`/api/client/tables/${code}/join`, { location: CAFE });
+  await phone.post(`/api/client/tables/${code}/orders`, { lines: [{ articleId, quantity: 1 }], location: CAFE }, key());
+  await phone.post(`/api/client/tables/${code}/requests`, { type: 'call_waiter', reason: 'water' });
+  await new Promise((r) => setTimeout(r, 20));
+  stop();
+  assert.ok(seen.some((x) => x.tableId === tableId && x.signal === 'qr_order'));
+  assert.ok(seen.some((x) => x.tableId === tableId && x.signal === 'call'));
+  const live = (await boss.get('/api/pos/floor')).body.tables.find((t: { id: string }) => t.id === tableId);
+  assert.ok(live.pendingSince, 'since when the QR order waits');
+  assert.ok(live.callSince);
+  assert.equal(live.callReason, 'Eau');
+});

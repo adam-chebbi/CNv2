@@ -1,5 +1,6 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowRightLeft, Bell, CalendarClock, Clock, LayoutGrid, Receipt, ShoppingBag } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { buildTableLook, takeFocusedTable, useTableSignals } from './floor/tableLook';
+import { ArrowRightLeft, Bell, CalendarClock, Check, Clock, Hand, LayoutGrid, Receipt, ReceiptText, ShoppingBag } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type LiveTable } from './api';
@@ -44,6 +45,8 @@ export const COLORS: Record<TableState, { fill: string; stroke: string; halo: st
   bill: { fill: '#fef9c3', stroke: '#eab308', halo: '#eab308' },
   locked: { fill: '#f3f4f6', stroke: '#d1d5db', halo: null },
 };
+
+const TILE_ICONS = { qr: Bell, call: Hand, bill: ReceiptText, ready: Check, reserved: CalendarClock, long: Clock } as const;
 
 export const STYLE: Record<TableState, { cls: string; label: string }> = {
   free: { cls: 'bg-emerald-50 border-emerald-400 text-emerald-900', label: 'Libre' },
@@ -194,21 +197,48 @@ export const FloorPage: React.FC = () => {
       // per-device preference only
     }
   };
+  // Live service view: icon, waiting time, escalation and the last event of each table.
+  const signals = useTableSignals();
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const focusTable = (id: string) => {
+    const t = floor.data?.tables.find((x) => x.id === id);
+    if (t) setAreaId(t.areaId);
+    setFocusId(id);
+    window.setTimeout(() => setFocusId((f) => (f === id ? null : f)), 5000);
+  };
+  useEffect(() => {
+    if (!floor.data) return;
+    const pending = takeFocusedTable();
+    if (pending) focusTable(pending);
+    const on = (e: Event) => focusTable((e as CustomEvent<string>).detail);
+    window.addEventListener('cn:focus-table', on);
+    return () => window.removeEventListener('cn:focus-table', on);
+  }, [Boolean(floor.data)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Mes tables": only the tables of my sections stay in colour, the rest of the room is greyed.
+  const { user } = useAuth();
+  const [mineOnly, setMineOnly] = useState(() => {
+    try {
+      return localStorage.getItem('cn_floor_mine') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleMine = () =>
+    setMineOnly((v) => {
+      try {
+        localStorage.setItem('cn_floor_mine', v ? '0' : '1');
+      } catch {
+        /* this device only */
+      }
+      return !v;
+    });
+  const mySections = useMemo(() => new Set((floor.data?.sections ?? []).filter((x) => x.waiterId === user?.id).flatMap((x) => x.tableIds)), [floor.data, user?.id]);
   const look = useCallback(
     (t: { id: string }): TableLook => {
-      const live = floor.data?.tables.find((x) => x.id === t.id);
-      if (!live) return { fill: '#fff', stroke: '#999' };
-      const state = tableState(live);
-      const c = COLORS[state];
-      const lines: string[] = [];
-      if (live.visit && live.accessible) {
-        lines.push(`${elapsed(live.visit.openedAt, now)}${live.visit.covers ? ` · ${live.visit.covers} p.` : ''}`);
-        if (live.billTotalMil > 0) lines.push(`${(((live.billTotalMil - live.billPaidMil) / 1000)).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`);
-        if (live.longOpen) lines.push('⚠ ouverte longtemps');
-      } else if (!live.visit && live.upcomingReservation) lines.push(`Résa ${live.upcomingReservation.time}`);
-      return { fill: c.fill, stroke: live.longOpen && live.accessible && state === 'busy' ? '#d97706' : c.stroke, halo: c.halo, pulse: state === 'call', lines, dim: state === 'locked' };
+      const l = buildTableLook(floor.data?.tables.find((x) => x.id === t.id), now, signals[t.id], focusId === t.id);
+      return mineOnly && mySections.size > 0 && !mySections.has(t.id) && focusId !== t.id ? { ...l, dim: true } : l;
     },
-    [floor.data, now]
+    [floor.data, now, signals, focusId, mineOnly, mySections]
   );
 
   usePosEvents(['floor.changed', 'orders.changed', 'actions.changed', 'prep.changed', 'reservations.changed'], () => {
@@ -269,23 +299,38 @@ export const FloorPage: React.FC = () => {
       ) : (
         <div className="grid xl:grid-cols-[1fr_280px] gap-4 items-start">
           <Card>
-            <div className="flex gap-2 overflow-x-auto">
+            <div className="flex gap-2 overflow-x-auto items-center">
               {data.areas.map((a) => (
                 <button key={a.id} onClick={() => setAreaId(a.id)} className={cx('px-4 min-h-[40px] rounded-full text-sm font-semibold border shrink-0', a.id === areaId ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200')}>
                   {a.name}
                 </button>
               ))}
+              <span className="flex-1" />
+              {data.sections.some((x) => x.waiterId === user?.id) && (
+                <button type="button" onClick={toggleMine} aria-pressed={mineOnly} className={cx('px-3 min-h-[40px] rounded-full text-sm font-semibold border shrink-0', mineOnly ? 'bg-gray-900 text-white border-gray-900' : 'border-gray-200')}>
+                  Mes tables
+                </button>
+              )}
             </div>
             {area && isPhone && (
               <div className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-2">
                 {tables.length === 0 && <Empty>Aucune table dans cet espace.</Empty>}
                 {tables.map((t) => {
                   const st = tableState(t);
+                  const tl = look(t);
+                  const TileIcon = tl.icon ? TILE_ICONS[tl.icon] : null;
                   const due = t.visit && t.accessible && t.billTotalMil > 0 ? t.billTotalMil - t.billPaidMil : 0;
                   return (
-                    <button key={t.id} onClick={() => onTable(t)} className={cx('min-h-[88px] rounded-2xl border-2 p-2.5 text-left flex flex-col justify-between', STYLE[st].cls)}>
-                      <span className="text-xl font-extrabold leading-none">{t.name}</span>
-                      <span className="text-[11px] font-semibold leading-tight">{STYLE[st].label}{t.longOpen && t.accessible ? ' · ⚠ longtemps' : ''}</span>
+                    <button key={t.id} onClick={() => onTable(t)} className={cx('relative min-h-[88px] rounded-2xl border-2 p-2.5 text-left flex flex-col justify-between', STYLE[st].cls, tl.level === 2 && 'ring-4 ring-red-500/60', tl.fx && 'tile-flash', tl.focus && 'ring-4 ring-emerald-500', tl.dim && st !== 'locked' && 'opacity-40')}>
+                      <span className="flex items-start justify-between gap-1">
+                        <span className="text-xl font-extrabold leading-none">{t.name}</span>
+                        {TileIcon && (
+                          <span className={cx('w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0', tl.level === 2 ? 'bg-red-600' : tl.level === 1 ? 'bg-orange-600' : 'bg-gray-900')} aria-hidden>
+                            <TileIcon size={15} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-[11px] font-semibold leading-tight">{tl.lines?.[0] && tl.icon ? tl.lines[0] : STYLE[st].label}{tl.badge && tl.icon ? ` · ${tl.badge}` : ''}</span>
                       {t.visit && t.accessible && (
                         <span className="text-xs tabular-nums">
                           {t.visit.covers ? `${t.visit.covers} p. · ` : ''}

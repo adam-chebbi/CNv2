@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Bell, CalendarClock, ClipboardList, Clock, HandCoins, MessageSquare, Receipt, ShoppingBag, Undo2, Users, Vault, WifiOff } from 'lucide-react';
+import { focusTableOnPlan } from './floor/tableLook';
+import { Bell, CalendarClock, MapPin, ClipboardList, Clock, HandCoins, MessageSquare, Receipt, ShoppingBag, Undo2, Users, Vault, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type ActionItem } from './api';
@@ -113,6 +114,11 @@ export const ActionsPage: React.FC = () => {
                       </Btn>
                     )}
                     {a.kind === 'refund' && <RefundDecision id={a.refId} onDone={() => void actions.reload()} />}
+                    {a.tableId && hasPermission('floor:view') && (
+                      <Btn size="sm" variant="ghost" onClick={() => focusTableOnPlan(a.tableId!)} aria-label={`Voir ${a.tableName ?? 'la table'} sur le plan`}>
+                        <MapPin size={14} /> Plan
+                      </Btn>
+                    )}
                     {(a.kind === 'qr_order' || a.kind === 'missing_covers' || a.kind === 'long_table' || a.kind === 'cancellation' || (isRequest && a.tableId)) && (
                       <Btn size="sm" onClick={() => open(a)} disabled={a.kind === 'cancellation' && !hasPermission('cancel:approve')}>
                         Ouvrir

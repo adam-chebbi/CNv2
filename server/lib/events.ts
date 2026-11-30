@@ -16,7 +16,9 @@ export type PosEventType =
   | 'cash.changed'
   | 'reservations.changed'
   | 'print.changed'
-  | 'display.changed';
+  | 'display.changed'
+  // Something happened at one table (animated on the floor plan): never any personal data.
+  | 'table.signal';
 
 export interface PosEvent {
   type: PosEventType;
@@ -24,7 +26,11 @@ export interface PosEvent {
   visitId?: string;
   orderId?: string;
   destination?: string;
+  tableId?: string;
+  signal?: TableSignal;
 }
+
+export type TableSignal = 'qr_order' | 'call' | 'bill' | 'ready' | 'seated';
 
 const bus = new EventEmitter();
 bus.setMaxListeners(500);
@@ -33,6 +39,12 @@ bus.setMaxListeners(500);
 // their db.transaction() returns), so a screen refetching on receipt always sees the new state.
 export const emitPosEvent = (event: PosEvent): void => {
   bus.emit('event', event);
+};
+
+// A table signal, sent once the current database transaction has committed.
+export const signalTable = (tableId: string | null | undefined, signal: TableSignal): void => {
+  if (!tableId) return;
+  setImmediate(() => emitPosEvent({ type: 'table.signal', tableId, signal }));
 };
 
 export const onPosEvent = (listener: (event: PosEvent) => void): (() => void) => {

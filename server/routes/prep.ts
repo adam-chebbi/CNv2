@@ -5,7 +5,7 @@ import { fromJson } from '../db/json.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
 import { recordActivity } from '../lib/activity.js';
-import { emitPosEvent } from '../lib/events.js';
+import { emitPosEvent, signalTable } from '../lib/events.js';
 import { assignedTableIds, canSeeAllTables, hasPermission } from '../lib/posAccess.js';
 import type { PricedExtra, PricedVariant } from '../../src/data/pricing.js';
 import type { PrepStatus } from '../lib/posService.js';
@@ -122,6 +122,13 @@ const updateLines = (lineIds: string[], to: PrepStatus, actor: { id: string; ful
     );
     changed += 1;
   });
+  if (changed > 0 && to === 'ready') {
+    // The dish is ready: the floor plan shows the way from the bar or kitchen to the table.
+    const tables = db
+      .prepare(`SELECT DISTINCT v.table_id AS t FROM pos_order_lines l JOIN pos_orders o ON o.id = l.order_id JOIN visits v ON v.id = o.visit_id WHERE l.id IN (${lineIds.map(() => '?').join(',')})`)
+      .all(...lineIds) as { t: string }[];
+    tables.forEach((r) => signalTable(r.t, 'ready'));
+  }
   if (changed > 0) {
     const toLabel: Record<string, string> = { to_prepare: 'À préparer', in_progress: 'En préparation', ready: 'Prêt', served: 'Servi', none: '—' };
     recordActivity('Préparation', 'État', `${changed} ligne(s) → ${toLabel[to] ?? to}`, actor.fullName, { userId: actor.id, after: { lineIds, status: to } });
