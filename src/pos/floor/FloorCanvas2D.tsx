@@ -287,25 +287,27 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
               style={{ animationDelay: `${i * 0.55}s`, pointerEvents: 'none' }}
             />
           ))}
-        <text textAnchor="middle" y={l.lines?.length ? -6 : 0} dominantBaseline="central" fontSize={Math.min(26, t.height / 2.6)} fontWeight={700} fill="#1f2937" style={{ pointerEvents: 'none' }}>
+        <text textAnchor="middle" dominantBaseline="central" fontSize={Math.min(26, Math.max(15, Math.min(t.width, t.height) / 2.8))} fontWeight={700} fill="#1f2937" stroke="#ffffff" strokeWidth={4} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
           {t.name}
         </text>
-        {l.lines?.map((line, i) => (
-          <text key={i} textAnchor="middle" y={14 + i * 14} fontSize={12} fill="#374151" style={{ pointerEvents: 'none' }}>
-            {line}
+        {/* One information line under the chairs, outlined so it reads on any floor. */}
+        {l.lines?.[0] && (
+          <text textAnchor="middle" y={Math.max(t.width, t.height) / 2 + 56} fontSize={15} fontWeight={600} fill="#1f2937" stroke="#ffffff" strokeWidth={5} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
+            {l.lines[0]}
           </text>
-        ))}
+        )}
         {l.icon && (() => {
           const Icon = ICONS[l.icon];
           const color = l.level === 2 ? '#dc2626' : l.level === 1 ? '#ea580c' : l.stroke;
-          const bx = Math.max(t.width, t.height) / 2 + 2;
-          const by = -Math.max(t.width, t.height) / 2 - 2;
+          // Outside the table's corner, so the table name always stays readable.
+          const bx = Math.max(t.width, t.height) / 2 + 16;
+          const by = -Math.max(t.width, t.height) / 2 - 16;
           return (
             <g key={`${l.icon}-${l.level ?? 0}`} transform={`translate(${bx} ${by})`} className="fx-pop" style={{ pointerEvents: 'none' }}>
-              <circle r={22} fill={color} stroke="#fff" strokeWidth={4} className={l.level === 2 ? 'fx-pulse-fast' : undefined} />
-              <Icon x={-12} y={-12} width={24} height={24} color="#fff" strokeWidth={2.4} />
+              <circle r={19} fill={color} stroke="#fff" strokeWidth={4} className={l.level === 2 ? 'fx-pulse-fast' : undefined} />
+              <Icon x={-10.5} y={-10.5} width={21} height={21} color="#fff" strokeWidth={2.4} />
               {l.badge && (
-                <g transform="translate(26 0)">
+                <g transform="translate(23 0)">
                   <rect x={0} y={-13} width={l.badge.length * 9 + 14} height={26} rx={13} fill="#111827" fillOpacity={0.86} />
                   <text x={7} y={1} dominantBaseline="central" fontSize={15} fontWeight={700} fill="#fff">{l.badge}</text>
                 </g>
