@@ -437,14 +437,14 @@ export const ProductCatalogPage: React.FC<ProductCatalogPageProps> = ({
       ) : (
         <>
           <div className="flex items-center gap-2">
-            <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg p-0.5 bg-gray-50/50 dark:bg-gray-800/50 w-fit">
-              <button onClick={() => setActiveTab('category')} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${activeTab === 'category' ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
+            <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg p-0.5 bg-gray-50/50 dark:bg-gray-800/50 w-fit max-w-full overflow-x-auto no-scrollbar">
+              <button onClick={() => setActiveTab('category')} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${activeTab === 'category' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
                 <FolderTree size={13} /> Catégories
               </button>
-              <button onClick={() => setActiveTab('subcategory')} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${activeTab === 'subcategory' ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
+              <button onClick={() => setActiveTab('subcategory')} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${activeTab === 'subcategory' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
                 <Tag size={13} /> Sous-catégories
               </button>
-              <button onClick={() => setActiveTab('extra')} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${activeTab === 'extra' ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
+              <button onClick={() => setActiveTab('extra')} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${activeTab === 'extra' ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
                 <Sparkles size={13} /> Suppléments
               </button>
             </div>

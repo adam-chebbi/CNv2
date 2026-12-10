@@ -568,7 +568,7 @@ export const StockMovementsPage: React.FC<StockMovementsPageProps> = ({
                     onClick={() => handleOperationKindChange(kind)}
                     className={`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${
                       form.operationKind === kind
-                        ? 'bg-[#00A86B] text-white shadow-xs'
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                     }`}
                   >

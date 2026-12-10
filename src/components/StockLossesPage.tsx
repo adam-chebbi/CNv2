@@ -370,7 +370,7 @@ export const StockLossesPage: React.FC<StockLossesPageProps> = ({
                     key={dir}
                     onClick={() => updateForm({ direction: dir })}
                     className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                      form.direction === dir ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
+                      form.direction === dir ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                     }`}
                   >
                     {dir === 'Perte' ? 'Diminuer le stock (perte)' : 'Augmenter le stock (ajustement)'}

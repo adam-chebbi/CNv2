@@ -486,7 +486,7 @@ export const StockInventoryPage: React.FC<StockInventoryPageProps> = ({
                     key={t}
                     onClick={() => setForm((prev) => ({ ...prev, scopeType: t, scopeCategory: '', scopeZone: '' }))}
                     className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-                      form.scopeType === t ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
+                      form.scopeType === t ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                     }`}
                   >
                     Inventaire {t === 'Complet' ? 'complet' : t === 'Catégorie' ? 'par catégorie' : 'par zone'}

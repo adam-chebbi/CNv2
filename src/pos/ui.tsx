@@ -172,7 +172,7 @@ export const Modal: React.FC<{ title: string; onClose: () => void; children: Rea
 };
 
 export const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
-  <label className="block space-y-1.5">
+  <label className="block min-w-0 space-y-1.5">
     <span className="text-xs font-semibold text-gray-700">{label}</span>
     {children}
     {hint && <span className="block text-[11px] text-gray-400">{hint}</span>}

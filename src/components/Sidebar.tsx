@@ -256,7 +256,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     title={item.label}
                     className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors cursor-pointer group relative ${
                       isActive
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-[#00A86B] font-bold shadow-2xs'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 font-bold shadow-2xs'
                         : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800/60'
                     }`}
                   >

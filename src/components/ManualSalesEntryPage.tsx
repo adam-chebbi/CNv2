@@ -711,7 +711,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
         <>
           {/* Current mode + switch back to the card selection */}
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#00A86B] text-white text-xs font-semibold shadow-xs">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold shadow-xs">
               {mode === 'tickets' ? <Receipt size={14} /> : <Package size={14} />}
               <span>{mode === 'tickets' ? 'Par tickets' : 'Par quantités vendues'}</span>
             </span>
@@ -1129,7 +1129,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                                 onClick={() => updateTicket(ticket.rowId, { serviceType: type })}
                                 className={`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${
                                   ticket.serviceType === type
-                                    ? 'bg-[#00A86B] text-white shadow-xs'
+                                    ? 'bg-emerald-600 text-white shadow-xs'
                                     : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                                 }`}
                               >
@@ -1194,7 +1194,7 @@ export const ManualSalesEntryPage: React.FC<ManualSalesEntryPageProps> = ({
                               onClick={() => updateTicket(ticket.rowId, { paymentMethod: method })}
                               className={`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${
                                 ticket.paymentMethod === method
-                                  ? 'bg-[#00A86B] text-white shadow-xs'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
                                   : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                               }`}
                             >

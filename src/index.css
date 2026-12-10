@@ -13,11 +13,55 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Readable greens and greys (WCAG AA 4.5:1 with white text / on white): the brand green buttons
-     and the grey help texts were at 3.6:1 and 2.6:1. */
-  --color-emerald-600: #047857;
-  --color-emerald-700: #065f46;
-  --color-gray-400: #6b7280;
+  /* Café Noir design kit (light only): mint primary #A4DEC2, warm greys, never pure white as the
+     page background. The Tailwind scales are remapped here so every screen follows the kit
+     without rewriting its classes. Text shades stay at WCAG AA (≥ 4.5:1 on the light surfaces);
+     the mint itself is used as a fill under dark text, see the primary rules further down. */
+  --color-emerald-50: #EEF8F2;
+  --color-emerald-100: #DDF2E7;
+  --color-emerald-200: #C4E9D6;
+  --color-emerald-300: #A4DEC2;
+  --color-emerald-400: #7FCDA6;
+  --color-emerald-500: #58B982;
+  --color-emerald-600: #2D7356;
+  --color-emerald-700: #245E47;
+  --color-emerald-800: #1C4A38;
+  --color-emerald-900: #15382B;
+
+  --color-gray-50: #F7F7F5;
+  --color-gray-100: #ECEEEA;
+  --color-gray-200: #E0E3DE;
+  --color-gray-300: #C9CEC8;
+  --color-gray-400: #6E7671;
+  --color-gray-500: #636B66;
+  --color-gray-600: #555D58;
+  --color-gray-700: #3D443F;
+  --color-gray-800: #2E3430;
+  --color-gray-900: #252A27;
+  --color-gray-950: #1A1E1B;
+
+  --color-amber-500: #E5AD3E;
+  --color-rose-500: #D96B61;
+  --color-red-500: #D96B61;
+  --color-sky-500: #55A9C0;
+
+  /* Cards and fields: a near-white tone on the warm grey page, never stark #fff. */
+  --color-white: #FDFDFC;
+
+  --color-cn-bg: #F7F7F5;
+  --color-cn-surface: #F2F3F0;
+  --color-cn-surface-2: #ECEEEA;
+  --color-cn-primary: #A4DEC2;
+  --color-cn-primary-hover: #8FD3B2;
+  --color-cn-primary-soft: #E4F5EC;
+  --color-cn-ink: #252A27;
+  --color-cn-ink-2: #555D58;
+  --color-cn-muted: #929A95;
+  --color-cn-success: #58B982;
+  --color-cn-warning: #E5AD3E;
+  --color-cn-error: #D96B61;
+  --color-cn-info: #55A9C0;
+  --color-cn-rail: #252A27;
   --color-primary: var(--primary);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -27,12 +71,12 @@
 }
 
 :root {
-  --primary: #00A86B;
-  --sidebar-accent: #E8F8F2;
-  --sidebar-accent-foreground: #00A86B;
-  --sidebar-foreground: #4B5563;
-  --sidebar-border: #E5E7EB;
-  --sidebar-ring: #10B981;
+  --primary: #A4DEC2;
+  --sidebar-accent: #E4F5EC;
+  --sidebar-accent-foreground: #245E47;
+  --sidebar-foreground: #555D58;
+  --sidebar-border: #E0E3DE;
+  --sidebar-ring: #58B982;
   /* Stops mobile browsers from painting their own dark UA background (page canvas, overscroll
      area, form controls, scrollbars) when the device is set to system dark mode. */
   color-scheme: light only;
@@ -63,7 +107,13 @@
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
-    background-color: #ffffff;
+    background-color: #F7F7F5;
+    color: #252A27;
+  }
+  /* Keyboard focus is always visible (mouse and touch taps don't draw it). */
+  :focus-visible {
+    outline: 2px solid #2D7356;
+    outline-offset: 2px;
   }
   /* Removes the ~300ms tap delay and double-tap-to-zoom on interactive elements without
      disabling pinch-to-zoom (touch-action: manipulation keeps panning/pinch, drops the rest) —
@@ -191,4 +241,35 @@
   .fx-ripple { animation: none; opacity: 0; }
   .tile-flash { animation: none; }
   .fx-dash, .fx-pop, .fx-focus, .fx-pulse-fast { animation: none; }
+}
+
+/* --- Café Noir kit: primary fills -------------------------------------------------------------
+   The brand mint (#A4DEC2) is a light colour: buttons, chips and badges filled with it carry the
+   dark ink text (10:1), never white (1.6:1). These rules sit outside @layer on purpose, so they win
+   over the utility classes the screens already use (bg-emerald-600 text-white…). */
+.bg-emerald-600, .bg-emerald-500, .hover\:bg-emerald-600:hover {
+  background-color: #A4DEC2;
+  color: #252A27;
+  border-color: #A4DEC2;
+}
+.hover\:bg-emerald-700:hover, .hover\:bg-emerald-600:hover, .bg-emerald-600:hover:not(:disabled) {
+  background-color: #8FD3B2;
+  border-color: #8FD3B2;
+}
+.bg-emerald-600 .text-white, .bg-emerald-500 .text-white, .bg-emerald-600 .text-emerald-400, .bg-emerald-600 .text-emerald-100 {
+  color: inherit;
+}
+.bg-emerald-600.text-white, .bg-emerald-500.text-white { color: #252A27; }
+.border-emerald-600 { border-color: #A4DEC2; }
+.shadow-emerald-600\/20 { --tw-shadow-color: rgb(45 115 86 / 0.18); }
+
+
+/* Shared look of the back-office shell (src/nav/Shell.tsx). */
+.cn-tabs { scrollbar-width: none; }
+.cn-tabs::-webkit-scrollbar { display: none; }
+
+/* Native date / time fields have an intrinsic minimum width: let them shrink inside narrow grids. */
+.app-content input[type="date"], .app-content input[type="time"], .app-content input[type="month"], .app-content input[type="datetime-local"] {
+  min-width: 0;
+  max-width: 100%;
 }

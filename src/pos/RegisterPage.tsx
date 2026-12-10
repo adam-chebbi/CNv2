@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { CheckCircle2, Store } from 'lucide-react';
 import { setReceiptIdentityProvider } from '../data/receipts';
 import type { DiscountRule } from '../data/pricing';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi } from './api';
-import { CaisseShell } from './caisse/CaisseShell';
+import { CaisseShell, type CaissePlace } from './caisse/CaisseShell';
 import { OrderScreen, type OrderTarget } from './caisse/OrderScreen';
 import { PlanScreen } from './caisse/PlanScreen';
 import { OpenSessionForm, SessionBar, useCashSession } from './CashSessionControls';
@@ -12,6 +12,9 @@ import { OfflineBanner } from './OfflineRegister';
 import { PrintStatusBanner } from './PrintersPage';
 import { withCache } from './offline';
 import { Card, ErrorNote, Loading, Modal, useLoader } from './ui';
+
+// The tickets of the day, inside the Caisse frame (the cashier stays on the till).
+const TicketsPage = lazy(() => import('./TicketsPage').then((m) => ({ default: m.TicketsPage })));
 
 // La Caisse (plan "Café Noir — Caisse implementation plan"): full screen, opens on the floor plan.
 // A table opens its order screen; "Comptoir" opens a takeaway sale. Flow 1: no cash session →
@@ -43,6 +46,7 @@ export const RegisterPage: React.FC = () => {
   }, []);
   const [toast, setToast] = useState<string | null>(null);
   const [sessionPanel, setSessionPanel] = useState(false);
+  const [ticketsOpen, setTicketsOpen] = useState(false);
 
   usePosEvents(['catalog.changed'], () => {
     void catalog.reload();
@@ -78,6 +82,7 @@ export const RegisterPage: React.FC = () => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'F3' && !document.querySelector('[role="dialog"]')) {
         e.preventDefault();
+        setTicketsOpen(false);
         setTarget({ kind: 'counter' });
       }
     };
@@ -93,8 +98,27 @@ export const RegisterPage: React.FC = () => {
     if (message) setToast(message);
   };
 
+  // Where the rail points: the counter sale, the floor plan (a table's order belongs to it), the tickets.
+  const place: CaissePlace = ticketsOpen ? 'tickets' : target?.kind === 'counter' ? 'counter' : 'plan';
+  const onPlace = (p: CaissePlace) => {
+    if (p === 'tickets') return setTicketsOpen(true);
+    setTicketsOpen(false);
+    if (p === 'counter') setTarget({ kind: 'counter' });
+    else if (target) back();
+  };
+
   let content: React.ReactNode;
-  if (cash.loading || catalog.loading) content = <Loading />;
+  if (ticketsOpen)
+    content = (
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5 app-content">
+        <div className="max-w-5xl mx-auto">
+          <Suspense fallback={<Loading />}>
+            <TicketsPage />
+          </Suspense>
+        </div>
+      </div>
+    );
+  else if (cash.loading || catalog.loading) content = <Loading />;
   else if (!session)
     content = (
       <div className="flex-1 min-h-0 overflow-y-auto p-4 flex items-start justify-center">
@@ -131,7 +155,7 @@ export const RegisterPage: React.FC = () => {
     );
 
   return (
-    <CaisseShell session={session} onSession={() => setSessionPanel(true)}>
+    <CaisseShell session={session} onSession={() => setSessionPanel(true)} place={place} onPlace={onPlace}>
       <div className="shrink-0 empty:hidden">
         <OfflineBanner />
         <PrintStatusBanner />

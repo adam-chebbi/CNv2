@@ -217,7 +217,7 @@ export const SubRecipesPage: React.FC<SubRecipesPageProps> = ({
             Composants de recette réutilisables (ex: Pâte à Crêpe) partagés par plusieurs produits.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button onClick={onNavigateToProducts} className={secondaryButtonClass}>
             <History size={14} className="text-gray-500 dark:text-gray-400" />
             <span>Voir les produits</span>
@@ -395,8 +395,8 @@ export const SubRecipesPage: React.FC<SubRecipesPageProps> = ({
                       <div key={line.id} className="rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40 p-3 space-y-2">
                         <div className="flex items-center gap-2">
                           <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg p-0.5 bg-white dark:bg-gray-900">
-                            <button onClick={() => updateLine(line.id, { kind: 'ingredient' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'ingredient' ? 'bg-[#00A86B] text-white' : 'text-gray-500'}`}>Ingrédient</button>
-                            <button onClick={() => updateLine(line.id, { kind: 'subrecipe' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'subrecipe' ? 'bg-[#00A86B] text-white' : 'text-gray-500'}`}>Sous-recette</button>
+                            <button onClick={() => updateLine(line.id, { kind: 'ingredient' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'ingredient' ? 'bg-emerald-600 text-white' : 'text-gray-500'}`}>Ingrédient</button>
+                            <button onClick={() => updateLine(line.id, { kind: 'subrecipe' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'subrecipe' ? 'bg-emerald-600 text-white' : 'text-gray-500'}`}>Sous-recette</button>
                           </div>
                           <div className="flex-1" />
                           <button onClick={() => removeLine(line.id)} className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"><Trash2 size={14} /></button>

@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, BarChart3, MoreHorizontal, PackageX, ChefHat, Coffee, History, Layers, Maximize2, Moon, Printer, Sun, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, BarChart3, HelpCircle, LogOut, Maximize, Menu, Minimize, MoreHorizontal, PackageX, ChefHat, Coffee, History, Layers, Moon, Printer, Sun, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
+import { useFullscreen, useWakeLock } from './caisse/CaisseShell';
 import { apiGet } from '../api/client';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type PrepStatus } from './api';
 import { PrintStatusBanner } from './PrintersPage';
 import { printDocument } from './ticket';
-import { Badge, Btn, cx, elapsed, Empty, ErrorNote, Loading, Modal, PageHeader, time, useAction, useLoader, useNow } from './ui';
+import { Badge, Btn, cx, elapsed, Empty, ErrorNote, Loading, Modal, time, useAction, useLoader, useNow } from './ui';
 
 // Écrans cuisine et bar (cahier des charges §5, amélioration 06). No price is ever shown here.
 // Keyboard / bump bar: ← → ↑ ↓ select a ticket · Entrée advance · Retour arrière undo one step
@@ -100,6 +103,10 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<'recent' | 'metrics' | 'stock' | null>(null);
   const [tools, setTools] = useState(false);
+  const [mobileCol, setMobileCol] = useState<PrepStatus>('to_prepare');
+  const { hasPermission, logout } = useAuth();
+  const { isFull, toggle: toggleFull } = useFullscreen('cn_kds_fullscreen');
+  useWakeLock();
   // The last step taken, undoable with one tap for a few seconds (wet hands, wrong card).
   const [lastMove, setLastMove] = useState<{ ticket: BoardTicket; label: string } | null>(null);
   useEffect(() => {
@@ -197,52 +204,139 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
     return [...map.values()].sort((a, b) => b.toPrepare + b.inProgress - (a.toPrepare + a.inProgress));
   }, [tickets]);
 
-  if (board.loading) return <Loading />;
+  if (board.loading) return createPortal(<div className="fixed inset-0 z-[35] bg-cn-bg flex items-center justify-center"><Loading /></div>, document.body);
   const Icon = destination === 'kitchen' ? ChefHat : Coffee;
   const dark = prefs.dark;
+  const inWork = tickets.filter((t) => columnOf(t) !== 'ready').length;
+  const stations = [
+    { id: 'kitchen' as const, label: 'Cuisine', sub: 'pos_kitchen', icon: ChefHat, allowed: hasPermission('prep:kitchen') },
+    { id: 'bar' as const, label: 'Bar', sub: 'pos_bar', icon: Coffee, allowed: hasPermission('prep:bar') },
+  ].filter((s) => s.allowed);
+  const chip = cx(
+    'inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-3 rounded-xl border text-sm font-semibold cursor-pointer',
+    dark ? 'border-gray-700 bg-gray-900 text-gray-100 hover:bg-gray-800' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100'
+  );
+  const tool = cx('w-full flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl text-sm text-left cursor-pointer', dark ? 'hover:bg-gray-800' : 'hover:bg-gray-100');
 
-  return (
-    <div className={cx('space-y-4 rounded-2xl', dark && 'bg-gray-950 text-gray-100 p-3')} style={{ fontSize: `${prefs.scale}rem` }}>
-      <PageHeader
-        icon={Icon}
-        title={destination === 'kitchen' ? 'Écran cuisine' : 'Écran bar'}
-        subtitle={`${tickets.filter((t) => columnOf(t) !== 'ready').length} en cours · touchez une carte pour avancer`}
-        actions={
-          <>
-            <Btn size="sm" onClick={() => setPanel('stock')}><PackageX size={14} /> Rupture</Btn>
-            <Btn size="sm" aria-label={prefs.sound ? 'Couper le son' : 'Activer le son'} onClick={() => setPrefs({ sound: !prefs.sound })}>{prefs.sound ? <Volume2 size={14} /> : <VolumeX size={14} />}</Btn>
-            <Btn size="sm" aria-label="Plein écran" onClick={() => void document.documentElement.requestFullscreen?.()}><Maximize2 size={14} /></Btn>
-            <Btn size="sm" aria-label="Plus d’outils" aria-expanded={tools} onClick={() => setTools(!tools)}><MoreHorizontal size={14} /></Btn>
-          </>
-        }
-      />
-      {tools && (
-        <div className="flex flex-wrap gap-2">
-          <Btn size="sm" variant={combined ? 'primary' : 'secondary'} onClick={() => setCombined(!combined)}><Layers size={14} /> Vue consolidée</Btn>
-          <Btn size="sm" onClick={() => setPanel('recent')}><History size={14} /> Bons terminés</Btn>
-          <Btn size="sm" onClick={() => setPanel('metrics')}><BarChart3 size={14} /> Temps</Btn>
-          <Btn size="sm" onClick={() => setPrefs({ scale: Math.max(0.8, prefs.scale - 0.1) })}><ZoomOut size={14} /> Texte plus petit</Btn>
-          <Btn size="sm" onClick={() => setPrefs({ scale: Math.min(1.6, prefs.scale + 0.1) })}><ZoomIn size={14} /> Texte plus grand</Btn>
-          <Btn size="sm" onClick={() => setPrefs({ dark: !dark })}>{dark ? <Sun size={14} /> : <Moon size={14} />} Contraste</Btn>
+  const card = (t: BoardTicket, col: (typeof COLUMNS)[number]) => {
+    const late = col.status === 'ready' ? 'ok' : lateness(t, now, defaultLate);
+    const allergy = t.lines.some((l) => l.allergyNote || l.allergens.length > 0);
+    return (
+      <article
+        key={t.id}
+        onClick={() => setSelected(t.id)}
+        className={cx(
+          'rounded-2xl border-2 p-3 space-y-2 shadow-sm break-inside-avoid',
+          dark ? 'bg-gray-900' : 'bg-white',
+          late === 'late' ? 'border-red-500' : late === 'warn' ? 'border-orange-400' : dark ? 'border-gray-700' : 'border-gray-200',
+          t.urgent && 'ring-4 ring-red-500/60',
+          selected === t.id && 'outline outline-4 outline-sky-400'
+        )}
+      >
+        <header className="flex items-center justify-between gap-2">
+          <p className="text-lg font-black leading-tight">{t.pickupNumber ? `Retrait n°${t.pickupNumber}` : t.label}</p>
+          <span className={cx('shrink-0 text-sm font-bold tabular-nums px-2 py-0.5 rounded-lg', late === 'late' ? 'bg-red-500 text-white' : late === 'warn' ? 'bg-orange-100 text-orange-800' : 'opacity-70')}>{elapsed(t.sentAt, now)}</span>
+        </header>
+        <div className="flex flex-wrap items-center gap-1">
+          {t.urgent && <Badge tone="red">URGENT</Badge>}
+          {allergy && <Badge tone="red"><AlertTriangle size={11} /> ALLERGIE</Badge>}
+          <span className="text-xs opacity-70">n°{t.orderNumber} · {time(t.sentAt)}{t.waiter && ` · ${t.waiter}`}</span>
         </div>
-      )}
-      {lastMove && (
-        <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-2xl bg-gray-900 text-white pl-4 pr-2 py-2 shadow-xl">
-          <span className="text-sm">{lastMove.label}</span>
-          <button onClick={() => { const t = lastMove.ticket; setLastMove(null); void move(t, 'previous'); }} className="min-h-[44px] px-4 rounded-xl bg-white text-gray-900 font-bold">
-            Annuler
-          </button>
+        <ul className="space-y-1">
+          {t.lines.map((l) => {
+            const step = COLUMNS.find((c) => c.status === l.status);
+            return (
+              <li key={l.id}>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (step) void run(async () => { await posApi.prepLine(l.id, step.next); await board.reload(); });
+                  }}
+                  className={cx('w-full text-left rounded-lg px-2 py-1.5 text-base min-h-[44px]', l.status === 'ready' ? (dark ? 'bg-emerald-900/60' : 'bg-emerald-50') : l.status === 'in_progress' ? (dark ? 'bg-sky-900/60' : 'bg-sky-50') : dark ? 'bg-gray-800' : 'bg-gray-50')}
+                >
+                  <strong className="text-lg">{l.quantity} ×</strong> {l.name}
+                  {l.extras.length > 0 && <span className="block text-sm opacity-80">+ {l.extras.join(', ')}</span>}
+                  {l.instruction && <span className={cx('flex items-start gap-1 text-sm font-bold', l.allergyNote ? 'text-red-500' : 'text-orange-500')}><AlertTriangle size={14} className="shrink-0 mt-0.5" /> {l.instruction}</span>}
+                  {l.allergens.length > 0 && <span className="block text-xs text-red-500">Contient : {l.allergens.join(', ')}</span>}
+                  {l.cancellationRequested && <span className="block"><Badge tone="red">ANNULATION DEMANDÉE</Badge></span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex gap-2">
+          <Btn size="lg" variant={col.status === 'ready' ? 'secondary' : 'primary'} className="flex-1" onClick={(e) => { e.stopPropagation(); void move(t, 'next'); }}>
+            {col.action}
+          </Btn>
+          <Btn size="lg" aria-label="Imprimer le bon" onClick={(e) => { e.stopPropagation(); void print(t.id); }}><Printer size={18} /></Btn>
         </div>
-      )}
-      {panel === 'stock' && <StockToggles destination={destination} onClose={() => setPanel(null)} />}
-      <PrintStatusBanner />
-      <ErrorNote message={error ?? board.error} />
+      </article>
+    );
+  };
 
+  // Its own full-screen frame, like the Caisse: header with the station, the counts and the tools;
+  // the three columns fill the rest of the screen and each one scrolls on its own.
+  return createPortal(
+    <div className={cx('fixed inset-0 z-[35] flex flex-col h-[100dvh] overflow-hidden', dark ? 'bg-gray-950 text-gray-100' : 'bg-cn-bg text-gray-900')} style={{ fontSize: `${prefs.scale}rem` }}>
+      <header className={cx('shrink-0 flex items-center gap-2 px-2 sm:px-3 min-h-[60px] pt-[env(safe-area-inset-top)] border-b', dark ? 'bg-gray-900 border-gray-800' : 'bg-white border-gray-200')} style={{ fontSize: '1rem' }}>
+        <button onClick={() => window.dispatchEvent(new Event('cn:open-menu'))} className={chip} aria-label="Ouvrir le menu" title="Menu">
+          <Menu size={18} />
+        </button>
+        {stations.length > 1 ? (
+          <div className={cx('flex p-1 rounded-xl', dark ? 'bg-gray-800' : 'bg-gray-100')} role="tablist" aria-label="Poste">
+            {stations.map((s) => (
+              <button
+                key={s.id}
+                role="tab"
+                aria-selected={s.id === destination}
+                onClick={() => s.id !== destination && window.dispatchEvent(new CustomEvent('cn:open-pos', { detail: s.sub }))}
+                className={cx('inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg text-sm font-bold cursor-pointer', s.id === destination ? 'bg-gray-900 text-white' : dark ? 'text-gray-300' : 'text-gray-600')}
+              >
+                <s.icon size={16} /> {s.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="flex items-center gap-2 text-base font-extrabold"><Icon size={20} /> {destination === 'kitchen' ? 'Cuisine' : 'Bar'}</p>
+        )}
+        <p className="hidden lg:block text-sm opacity-70 ml-1">{inWork} en cours · touchez une ligne ou un bouton pour avancer</p>
+        <span className="flex-1" />
+        <button onClick={() => setPanel('stock')} className={chip} title="Produits en rupture"><PackageX size={16} /><span className="hidden sm:inline">Rupture</span></button>
+        <button onClick={() => setPrefs({ sound: !prefs.sound })} className={chip} aria-label={prefs.sound ? 'Couper le son' : 'Activer le son'} title={prefs.sound ? 'Couper le son' : 'Activer le son'}>
+          {prefs.sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
+        </button>
+        <div className="relative">
+          <button onClick={() => setTools(!tools)} className={chip} aria-label="Plus d’outils" aria-expanded={tools}><MoreHorizontal size={16} /></button>
+          {tools && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setTools(false)} />
+              <div role="menu" className={cx('absolute right-0 top-full mt-1 z-50 w-64 rounded-2xl border shadow-lg p-2', dark ? 'bg-gray-900 border-gray-700' : 'bg-white border-gray-200')}>
+                <button className={tool} onClick={() => (setTools(false), setCombined(!combined))}><Layers size={16} /> {combined ? 'Masquer la vue consolidée' : 'Vue consolidée'}</button>
+                <button className={tool} onClick={() => (setTools(false), setPanel('recent'))}><History size={16} /> Bons terminés</button>
+                <button className={tool} onClick={() => (setTools(false), setPanel('metrics'))}><BarChart3 size={16} /> Temps de préparation</button>
+                <button className={tool} onClick={() => setPrefs({ scale: Math.max(0.8, Math.round((prefs.scale - 0.1) * 10) / 10) })}><ZoomOut size={16} /> Texte plus petit</button>
+                <button className={tool} onClick={() => setPrefs({ scale: Math.min(1.6, Math.round((prefs.scale + 0.1) * 10) / 10) })}><ZoomIn size={16} /> Texte plus grand</button>
+                <button className={tool} onClick={() => setPrefs({ dark: !dark })}>{dark ? <Sun size={16} /> : <Moon size={16} />} Contraste {dark ? 'clair' : 'sombre'}</button>
+                <button className={tool} onClick={() => (setTools(false), window.dispatchEvent(new Event('cn:open-help')))}><HelpCircle size={16} /> Aide : comment ça marche</button>
+                <button className={cx(tool, 'text-rose-600')} onClick={() => void logout()}><LogOut size={16} /> Changer d’utilisateur</button>
+              </div>
+            </>
+          )}
+        </div>
+        <button onClick={toggleFull} className={chip} aria-label={isFull ? 'Quitter le plein écran' : 'Plein écran'} title={isFull ? 'Quitter le plein écran' : 'Plein écran'}>
+          {isFull ? <Minimize size={18} /> : <Maximize size={18} />}
+        </button>
+      </header>
+
+      <div className="shrink-0 empty:hidden px-3 pt-2 space-y-2" style={{ fontSize: '1rem' }}>
+        <PrintStatusBanner />
+        <ErrorNote message={error ?? board.error} />
+      </div>
       {combined && (
-        <div className={cx('rounded-2xl border p-3', dark ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-white')}>
+        <div className={cx('shrink-0 mx-3 mt-2 rounded-2xl border p-3 max-h-[30dvh] overflow-y-auto', dark ? 'border-gray-700 bg-gray-900' : 'border-gray-200 bg-white')}>
           <p className="text-sm font-bold uppercase tracking-wide mb-2">À produire en tout</p>
           {consolidated.length === 0 ? <Empty>Rien en cours.</Empty> : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-2">
               {consolidated.map((c) => (
                 <div key={c.name} className={cx('rounded-xl p-2', dark ? 'bg-gray-800' : 'bg-gray-50')}>
                   <p className="text-2xl font-black">{c.toPrepare + c.inProgress}</p>
@@ -255,77 +349,53 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
         </div>
       )}
 
-      <div className="grid md:grid-cols-[2fr_1fr_1fr] gap-4 items-start">
+      {/* Phones: one column at a time, chosen here. */}
+      <div className="md:hidden shrink-0 grid grid-cols-3 gap-1 p-2" role="tablist" aria-label="Colonnes">
         {COLUMNS.map((col) => {
-          const list = tickets.filter((t) => columnOf(t) === col.status);
+          const n = tickets.filter((t) => columnOf(t) === col.status).length;
+          const on = mobileCol === col.status;
           return (
-            <div key={col.status} className="space-y-3">
-              <h2 className="text-sm font-bold uppercase tracking-wide opacity-80">
-                {col.title} <span className="opacity-60">({list.length})</span>
-              </h2>
-              {list.length === 0 && <p className="text-sm opacity-60 py-6 text-center">Aucune commande</p>}
-              {list.map((t) => {
-                const late = col.status === 'ready' ? 'ok' : lateness(t, now, defaultLate);
-                const allergy = t.lines.some((l) => l.allergyNote || l.allergens.length > 0);
-                return (
-                  <article
-                    key={t.id}
-                    onClick={() => setSelected(t.id)}
-                    className={cx(
-                      'rounded-2xl border-2 p-3 space-y-2 shadow-sm',
-                      dark ? 'bg-gray-900' : 'bg-white',
-                      late === 'late' ? 'border-red-500' : late === 'warn' ? 'border-orange-400' : dark ? 'border-gray-700' : 'border-gray-200',
-                      t.urgent && 'ring-4 ring-red-500/60 animate-pulse',
-                      selected === t.id && 'outline outline-4 outline-sky-400'
-                    )}
-                  >
-                    <header className="flex items-center justify-between gap-2">
-                      <p className="text-lg font-black">{t.pickupNumber ? `Retrait n°${t.pickupNumber}` : t.label}</p>
-                      <span className={cx('text-sm font-bold tabular-nums', late === 'late' ? 'text-red-500' : late === 'warn' ? 'text-orange-500' : 'opacity-70')}>{elapsed(t.sentAt, now)}</span>
-                    </header>
-                    <div className="flex flex-wrap gap-1">
-                      {t.urgent && <Badge tone="red">URGENT</Badge>}
-                      {allergy && <Badge tone="red"><AlertTriangle size={11} /> ALLERGIE</Badge>}
-                      <span className="text-xs opacity-70">{time(t.sentAt)}{t.waiter && ` · ${t.waiter}`}</span>
-                    </div>
-                    <ul className="space-y-1">
-                      {t.lines.map((l) => {
-                        const step = COLUMNS.find((c) => c.status === l.status);
-                        return (
-                          <li key={l.id}>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (step) void run(async () => { await posApi.prepLine(l.id, step.next); await board.reload(); });
-                              }}
-                              className={cx('w-full text-left rounded-lg px-2 py-1.5 text-base', l.status === 'ready' ? (dark ? 'bg-emerald-900/60' : 'bg-emerald-50') : l.status === 'in_progress' ? (dark ? 'bg-sky-900/60' : 'bg-sky-50') : dark ? 'bg-gray-800' : 'bg-gray-50')}
-                            >
-                              <strong className="text-lg">{l.quantity} ×</strong> {l.name}
-                              {l.extras.length > 0 && <span className="block text-sm opacity-80">+ {l.extras.join(', ')}</span>}
-                              {l.instruction && <span className={cx('flex items-start gap-1 text-sm font-bold', l.allergyNote ? 'text-red-500' : 'text-orange-500')}><AlertTriangle size={14} className="shrink-0 mt-0.5" /> {l.instruction}</span>}
-                              {l.allergens.length > 0 && <span className="block text-xs text-red-500">Contient : {l.allergens.join(', ')}</span>}
-                              {l.cancellationRequested && <span className="block"><Badge tone="red">ANNULATION DEMANDÉE</Badge></span>}
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <div className="flex gap-2">
-                      <Btn variant={col.status === 'in_progress' ? 'primary' : 'secondary'} className="flex-1" onClick={(e) => { e.stopPropagation(); void move(t, 'next'); }}>
-                        {col.action}
-                      </Btn>
-                      <Btn aria-label="Imprimer le bon" onClick={(e) => { e.stopPropagation(); void print(t.id); }}><Printer size={16} /></Btn>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+            <button key={col.status} role="tab" aria-selected={on} onClick={() => setMobileCol(col.status)} className={cx('min-h-[48px] rounded-xl text-sm font-bold cursor-pointer', on ? 'bg-gray-900 text-white' : dark ? 'bg-gray-900 text-gray-300' : 'bg-white border border-gray-200 text-gray-700')}>
+              {col.title} <span className="opacity-70">({n})</span>
+            </button>
           );
         })}
       </div>
+
+      <div className="flex-1 min-h-0 grid md:grid-cols-[2fr_1fr_1fr] gap-3 p-3 pt-0 md:pt-3">
+        {COLUMNS.map((col) => {
+          const list = tickets.filter((t) => columnOf(t) === col.status);
+          return (
+            <section key={col.status} className={cx('min-h-0 flex-col rounded-2xl', mobileCol === col.status ? 'flex' : 'hidden md:flex', dark ? 'bg-gray-900/40' : 'bg-cn-surface-2/60')} aria-label={col.title}>
+              <h2 className="hidden md:flex shrink-0 items-center justify-between px-3 pt-3 pb-2 text-sm font-bold uppercase tracking-wide opacity-80">
+                {col.title}
+                <span className={cx('min-w-[28px] h-7 px-2 rounded-full flex items-center justify-center text-sm normal-case', dark ? 'bg-gray-800' : 'bg-white')}>{list.length}</span>
+              </h2>
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pb-3 pt-2 md:pt-0">
+                {list.length === 0 ? (
+                  <p className="text-sm opacity-60 py-10 text-center">Aucune commande</p>
+                ) : (
+                  <div className={cx('grid gap-3 items-start', col.status === 'to_prepare' && 'xl:grid-cols-2 2xl:grid-cols-3')}>{list.map((t) => card(t, col))}</div>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {lastMove && (
+        <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 rounded-2xl bg-gray-900 text-white pl-4 pr-2 py-2 shadow-xl" style={{ fontSize: '1rem' }}>
+          <span className="text-sm">{lastMove.label}</span>
+          <button onClick={() => { const t = lastMove.ticket; setLastMove(null); void move(t, 'previous'); }} className="min-h-[44px] px-4 rounded-xl bg-white text-gray-900 font-bold">
+            Annuler
+          </button>
+        </div>
+      )}
+      {panel === 'stock' && <StockToggles destination={destination} onClose={() => setPanel(null)} />}
       {panel === 'recent' && <RecentPanel destination={destination} onClose={() => setPanel(null)} onRecalled={() => void board.reload()} />}
       {panel === 'metrics' && <MetricsPanel destination={destination} onClose={() => setPanel(null)} />}
-    </div>
+    </div>,
+    document.body
   );
 };
 

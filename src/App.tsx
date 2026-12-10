@@ -3,11 +3,13 @@ import { ImportSteps } from './components/ImportSteps';
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense, lazy } from 'react';
 import { useCookieConsent } from './context/CookieConsentContext';
 import { getCookie, setCookie } from './lib/cookies';
-import { PosModule } from './pos/PosModule';
+import { PosModule, resolvePosPage } from './pos/PosModule';
 import { useIdleLogout } from './hooks/useIdleLogout';
-import { AppHeader, BottomNav } from './nav/AppChrome';
-import { HomeLauncher, NoAccess, SectionLauncher } from './nav/Launcher';
+import { BottomNav } from './nav/AppChrome';
+import { HomeLauncher, NoAccess } from './nav/Launcher';
 import { HOME_TAB, MENU_SECTIONS, screenAllowed, screenTitle } from './nav/menuModel';
+import { AppFrame } from './nav/Shell';
+import { isStationOnly, locate, visibleSections } from './nav/navModel';
 import { HeroBanner } from './components/HeroBanner';
 import { MetricCards } from './components/MetricCards';
 import { AnalysisFilterBar } from './components/AnalysisFilterBar';
@@ -176,15 +178,7 @@ export default function App() {
     setActiveSubItem(sub);
     document.getElementById('app-main-scroll-area')?.scrollTo({ top: 0 });
   };
-  // A menu entry with several screens and none chosen yet shows its tiles (the Caisse sections
-  // included); a single-screen entry opens directly.
-  const sectionItem = (() => {
-    if (activeSubItem) return undefined;
-    const item = MENU_SECTIONS.flatMap((sec) => sec.items).find((i) => i.id === activeTab);
-    return item?.subItems?.length ? item : undefined;
-  })();
-  // The Caisse always uses the full width: the sidebar collapses whatever its state elsewhere and
-  // only reopens as an overlay (header button or Alt+M). Leaving the Caisse restores it.
+  // The Caisse covers the whole screen: Alt+M (or its menu button) goes back to the back office.
   const { hasPermission: canAccess } = useAuth();
   const registerMode = activeTab === 'pos' && (activeSubItem === 'pos_register' || (!activeSubItem && canAccess('pos:sell')));
   // The full-screen Caisse asks for the menu (its ☰ button) or another screen (notifications).
@@ -228,7 +222,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
-        setSidebarOpen((open) => !open);
+        window.dispatchEvent(new Event('cn:open-menu'));
       }
     };
     window.addEventListener('keydown', onKey);
@@ -261,6 +255,20 @@ export default function App() {
   const landed = useRef(false);
   useIdleLogout(logout);
   const performedBy = user?.fullName ?? 'Utilisateur';
+
+  // The screen actually shown for the address: a Caisse menu entry (hub) opens its screen, a
+  // section opened without a screen opens its first one. The URL is left as it is (no extra
+  // history step), only the rendering and the sidebar follow the resolved screen.
+  const { tab: rTab, sub: rSub } = useMemo(() => {
+    if (activeTab === 'pos' || activeTab === 'pos_admin') return { tab: 'pos', sub: resolvePosPage(activeSubItem, activeTab, hasPermission) };
+    const item = MENU_SECTIONS.flatMap((sec) => sec.items).find((i) => i.id === activeTab);
+    if (!activeSubItem && item?.subItems?.length) {
+      const here = locate(activeTab, '', visibleSections(hasPermission));
+      if (here && here.tab.tab !== 'pos') return { tab: here.tab.tab, sub: here.tab.sub };
+      if (here) return { tab: 'pos', sub: here.tab.sub };
+    }
+    return { tab: activeTab, sub: activeSubItem };
+  }, [activeTab, activeSubItem, hasPermission]);
 
   // Defense in depth only — the real gate is server-side (every /roles, /users and /permissions
   // request requires roles:manage, see server/middleware/auth.ts). This just prevents a user
@@ -1021,22 +1029,27 @@ export default function App() {
   }
 
   return (
-    <div className="h-[100dvh] flex flex-col bg-gray-50 text-gray-800 overflow-hidden">
-      <AppHeader tab={activeTab} sub={activeSubItem} title={pageTitle} go={go} />
-      <main id="app-main-scroll-area" className="flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
-        <div className="max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-8 space-y-5 app-content">
-            {activeTab === HOME_TAB ? (
+    <>
+      <AppFrame
+        station={isStationOnly(hasPermission)}
+        tab={rTab}
+        sub={rSub}
+        title={pageTitle}
+        go={go}
+        collapsed={isSidebarCollapsed}
+        onToggleCollapsed={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+        bottomNav={<BottomNav tab={activeTab} sub={activeSubItem} go={go} />}
+      >
+            {rTab === HOME_TAB ? (
               <HomeLauncher go={go} />
-            ) : !screenAllowed(activeTab, activeSubItem, hasPermission) ? (
+            ) : !screenAllowed(rTab, rSub, hasPermission) ? (
               <NoAccess go={go} />
-            ) : sectionItem ? (
-              <SectionLauncher item={sectionItem} go={go} />
-            ) : activeTab === 'notifications' ? (
+                        ) : rTab === 'notifications' ? (
               <Suspense fallback={<StockPageLoadingFallback />}><AlertHistoryPage /></Suspense>
-            ) : activeTab === 'sales_mgmt' && (activeSubItem === 'sales' || activeSubItem === '') ? (
+            ) : rTab === 'sales_mgmt' && (rSub === 'sales' || rSub === '') ? (
               // The takings come from the till's tickets: one source of truth for the money.
-              <PosModule subId="pos_sales_report" section="pos_admin" />
-            ) : activeTab === 'sales' ? (
+              <PosModule subId="pos_sales_report" section="pos_admin" bare />
+            ) : rTab === 'sales' ? (
               <SalesPage
                 onNavigateToDashboard={() => {
                   setActiveTab('dashboard');
@@ -1046,7 +1059,7 @@ export default function App() {
                 transactions={salesTransactions}
                 onRefundSale={handleRefundSale}
               />
-            ) : activeTab === 'sales_mgmt' && activeSubItem === 'sales_manual_add' ? (
+            ) : rTab === 'sales_mgmt' && rSub === 'sales_manual_add' ? (
               <ManualSalesEntryPage
                 isDarkMode={isDarkMode}
                 articles={catalogArticles}
@@ -1064,7 +1077,7 @@ export default function App() {
                 onSaveTickets={handleSaveManualSalesTickets}
                 onSaveInternalConsumption={handleSaveInternalConsumption}
               />
-            ) : (activeTab === 'sales_mgmt' && activeSubItem === 'sales_import') || (activeTab === 'data_import' && activeSubItem === 'import_sales') ? (
+            ) : (rTab === 'sales_mgmt' && rSub === 'sales_import') || (rTab === 'data_import' && rSub === 'import_sales') ? (
               <Suspense
                 fallback={
                   <div className="flex items-center justify-center gap-2 py-24 text-sm text-gray-500 dark:text-gray-400">
@@ -1073,7 +1086,7 @@ export default function App() {
                   </div>
                 }
               >
-                {activeTab === 'data_import' && <ImportSteps />}
+                {rTab === 'data_import' && <ImportSteps />}
                 <ImportSalesPage
                   isDarkMode={isDarkMode}
                   articles={catalogArticles}
@@ -1091,7 +1104,7 @@ export default function App() {
                   onSaveTickets={handleSaveImportedSalesTickets}
                 />
               </Suspense>
-            ) : activeTab === 'sales_mgmt' && activeSubItem === 'sales_cash_check' ? (
+            ) : rTab === 'sales_mgmt' && rSub === 'sales_cash_check' ? (
               <Suspense
                 fallback={
                   <div className="flex items-center justify-center gap-2 py-24 text-sm text-gray-500 dark:text-gray-400">
@@ -1116,7 +1129,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_overview' ? (
+            ) : rTab === 'stock' && rSub === 'stock_overview' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockPage
                   isDarkMode={isDarkMode}
@@ -1132,7 +1145,7 @@ export default function App() {
                   onNavigateToLots={() => setActiveSubItem('stock_lots')}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_movements' ? (
+            ) : rTab === 'stock' && rSub === 'stock_movements' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockMovementsPage
                   isDarkMode={isDarkMode}
@@ -1149,7 +1162,7 @@ export default function App() {
                   onCancelEntry={handleCancelStockEntry}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_inventory' ? (
+            ) : rTab === 'stock' && rSub === 'stock_inventory' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockInventoryPage
                   isDarkMode={isDarkMode}
@@ -1166,7 +1179,7 @@ export default function App() {
                   onImportIngredients={handleImportIngredients}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_losses' ? (
+            ) : rTab === 'stock' && rSub === 'stock_losses' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockLossesPage
                   isDarkMode={isDarkMode}
@@ -1182,7 +1195,7 @@ export default function App() {
                   onPostEntries={handlePostStockEntries}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_lots' ? (
+            ) : rTab === 'stock' && rSub === 'stock_lots' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockLotsPage
                   isDarkMode={isDarkMode}
@@ -1196,7 +1209,7 @@ export default function App() {
                   onNavigateToMovements={() => setActiveSubItem('stock_movements')}
                 />
               </Suspense>
-            ) : activeTab === 'stock' && activeSubItem === 'stock_units' ? (
+            ) : rTab === 'stock' && rSub === 'stock_units' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockUnitsPage
                   isDarkMode={isDarkMode}
@@ -1211,9 +1224,9 @@ export default function App() {
                   onRenameUnit={handleRenameStockUnit}
                 />
               </Suspense>
-            ) : (activeTab === 'stock' && activeSubItem === 'stock_import') || (activeTab === 'data_import' && activeSubItem === 'import_stock') ? (
+            ) : (rTab === 'stock' && rSub === 'stock_import') || (rTab === 'data_import' && rSub === 'import_stock') ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
-                {activeTab === 'data_import' && <ImportSteps />}
+                {rTab === 'data_import' && <ImportSteps />}
                 <StockImportPage
                   isDarkMode={isDarkMode}
                   products={stockProducts}
@@ -1229,7 +1242,7 @@ export default function App() {
                   onPostEntries={handlePostStockEntries}
                 />
               </Suspense>
-            ) : activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_products' ? (
+            ) : rTab === 'products_recipes_mgmt' && rSub === 'prm_products' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ProductsPage
                   isDarkMode={isDarkMode}
@@ -1258,7 +1271,7 @@ export default function App() {
                   onToggleAvailability={handleToggleProductAvailability}
                 />
               </Suspense>
-            ) : activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_add_product' ? (
+            ) : rTab === 'products_recipes_mgmt' && rSub === 'prm_add_product' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ProductFormPage
                   isDarkMode={isDarkMode}
@@ -1283,7 +1296,7 @@ export default function App() {
                   onCreateExtra={handleCreateExtra}
                 />
               </Suspense>
-            ) : activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_subrecipes' ? (
+            ) : rTab === 'products_recipes_mgmt' && rSub === 'prm_subrecipes' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <SubRecipesPage
                   isDarkMode={isDarkMode}
@@ -1302,7 +1315,7 @@ export default function App() {
                   onImportSubRecipes={handleImportSubRecipes}
                 />
               </Suspense>
-            ) : activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_catalog' ? (
+            ) : rTab === 'products_recipes_mgmt' && rSub === 'prm_catalog' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ProductCatalogPage
                   isDarkMode={isDarkMode}
@@ -1328,12 +1341,12 @@ export default function App() {
                   onDeleteExtra={handleDeleteExtra}
                 />
               </Suspense>
-            ) : (activeTab === 'products_recipes_mgmt' && activeSubItem === 'prm_import') || (activeTab === 'data_import' && (activeSubItem === 'import_products' || activeSubItem === 'import_subrecipes')) ? (
+            ) : (rTab === 'products_recipes_mgmt' && rSub === 'prm_import') || (rTab === 'data_import' && (rSub === 'import_products' || rSub === 'import_subrecipes')) ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
-                {activeTab === 'data_import' && <ImportSteps />}
+                {rTab === 'data_import' && <ImportSteps />}
                 <ProductsImportPage
-                  key={activeSubItem}
-                  initialType={activeSubItem === 'import_subrecipes' ? 'subrecipes' : activeSubItem === 'import_products' ? 'products' : undefined}
+                  key={rSub}
+                  initialType={rSub === 'import_subrecipes' ? 'subrecipes' : rSub === 'import_products' ? 'products' : undefined}
                   isDarkMode={isDarkMode}
                   categories={productCategories}
                   subCategories={productSubCategories}
@@ -1351,7 +1364,7 @@ export default function App() {
                   onImportSubRecipes={handleImportSubRecipes}
                 />
               </Suspense>
-            ) : activeTab === 'expenses_mgmt' && activeSubItem === 'expenses' ? (
+            ) : rTab === 'expenses_mgmt' && rSub === 'expenses' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ExpensesPage
                   isDarkMode={isDarkMode}
@@ -1368,7 +1381,7 @@ export default function App() {
                   onUpdateExpenseStatus={handleUpdateExpenseStatus}
                 />
               </Suspense>
-            ) : activeTab === 'expenses_mgmt' && activeSubItem === 'expenses_categories' ? (
+            ) : rTab === 'expenses_mgmt' && rSub === 'expenses_categories' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ExpenseCategoriesPage
                   isDarkMode={isDarkMode}
@@ -1384,7 +1397,7 @@ export default function App() {
                   onDeleteCategory={handleDeleteExpenseCategory}
                 />
               </Suspense>
-            ) : activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_acquisitions' ? (
+            ) : rTab === 'purchases_mgmt' && rSub === 'purchases_acquisitions' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <PurchasesPage
                   isDarkMode={isDarkMode}
@@ -1408,7 +1421,7 @@ export default function App() {
                   onRecordInvoicePayment={handleRecordInvoicePayment}
                 />
               </Suspense>
-            ) : activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_suppliers' ? (
+            ) : rTab === 'purchases_mgmt' && rSub === 'purchases_suppliers' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <SuppliersPage
                   isDarkMode={isDarkMode}
@@ -1427,7 +1440,7 @@ export default function App() {
                   onDeleteSupplier={handleDeleteSupplier}
                 />
               </Suspense>
-            ) : activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_invoices' ? (
+            ) : rTab === 'purchases_mgmt' && rSub === 'purchases_invoices' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <InvoicesPage
                   isDarkMode={isDarkMode}
@@ -1446,7 +1459,7 @@ export default function App() {
                   onRecordInvoicePayment={handleRecordInvoicePayment}
                 />
               </Suspense>
-            ) : activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_ocr' ? (
+            ) : rTab === 'purchases_mgmt' && rSub === 'purchases_ocr' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <InvoiceOcrPage
                   suppliers={suppliers}
@@ -1463,12 +1476,12 @@ export default function App() {
                   onIntegrateInvoice={handleIntegrateOcrInvoice}
                 />
               </Suspense>
-            ) : (activeTab === 'purchases_mgmt' && activeSubItem === 'purchases_import') || (activeTab === 'data_import' && ['import_purchases', 'import_suppliers', 'import_invoices'].includes(activeSubItem)) ? (
+            ) : (rTab === 'purchases_mgmt' && rSub === 'purchases_import') || (rTab === 'data_import' && ['import_purchases', 'import_suppliers', 'import_invoices'].includes(rSub)) ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
-                {activeTab === 'data_import' && <ImportSteps />}
+                {rTab === 'data_import' && <ImportSteps />}
                 <PurchasesImportPage
-                  key={activeSubItem}
-                  initialType={activeSubItem === 'import_purchases' ? 'orders' : activeSubItem === 'import_suppliers' ? 'suppliers' : activeSubItem === 'import_invoices' ? 'invoices' : undefined}
+                  key={rSub}
+                  initialType={rSub === 'import_purchases' ? 'orders' : rSub === 'import_suppliers' ? 'suppliers' : rSub === 'import_invoices' ? 'invoices' : undefined}
                   isDarkMode={isDarkMode}
                   suppliers={suppliers}
                   products={stockProducts}
@@ -1486,7 +1499,7 @@ export default function App() {
                   onSaveInvoices={handleImportInvoices}
                 />
               </Suspense>
-            ) : activeTab === 'staff_mgmt' && activeSubItem === 'staff_employees' ? (
+            ) : rTab === 'staff_mgmt' && rSub === 'staff_employees' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <EmployeesPage
                   isDarkMode={isDarkMode}
@@ -1505,7 +1518,7 @@ export default function App() {
                   onReactivateEmployee={handleReactivateEmployee}
                 />
               </Suspense>
-            ) : activeTab === 'staff_mgmt' && activeSubItem === 'staff_schedule' ? (
+            ) : rTab === 'staff_mgmt' && rSub === 'staff_schedule' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <PlanningPage
                   isDarkMode={isDarkMode}
@@ -1527,7 +1540,7 @@ export default function App() {
                   onDeleteDayRecord={handleDeleteDayRecord}
                 />
               </Suspense>
-            ) : activeTab === 'staff_mgmt' && activeSubItem === 'staff_finance' ? (
+            ) : rTab === 'staff_mgmt' && rSub === 'staff_finance' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <FinancialsPage
                   isDarkMode={isDarkMode}
@@ -1544,7 +1557,7 @@ export default function App() {
                   onDeleteFinancialRecord={handleDeleteFinancialRecord}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_monthly' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_monthly' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <MonthlyReportPage
                   isDarkMode={isDarkMode}
@@ -1567,7 +1580,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_sales' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_sales' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <SalesReportPage
                   isDarkMode={isDarkMode}
@@ -1582,7 +1595,7 @@ export default function App() {
                   onNavigateToMonthly={() => setActiveSubItem('report_monthly')}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_purchases' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_purchases' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <PurchasesReportPage
                   isDarkMode={isDarkMode}
@@ -1597,7 +1610,7 @@ export default function App() {
                   onNavigateToMonthly={() => setActiveSubItem('report_monthly')}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_expenses' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_expenses' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ExpensesReportPage
                   isDarkMode={isDarkMode}
@@ -1610,7 +1623,7 @@ export default function App() {
                   onNavigateToMonthly={() => setActiveSubItem('report_monthly')}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_stocks' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_stocks' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <StockReportPage
                   isDarkMode={isDarkMode}
@@ -1623,7 +1636,7 @@ export default function App() {
                   onNavigateToMonthly={() => setActiveSubItem('report_monthly')}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_finance' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_finance' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <FinancialReportPage
                   isDarkMode={isDarkMode}
@@ -1642,7 +1655,7 @@ export default function App() {
                   onNavigateToMonthly={() => setActiveSubItem('report_monthly')}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_tax' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_tax' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <TaxReportPage
                   isDarkMode={isDarkMode}
@@ -1656,7 +1669,7 @@ export default function App() {
                   onNavigateToMonthly={() => setActiveSubItem('report_monthly')}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_export' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_export' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ExportDataPage
                   isDarkMode={isDarkMode}
@@ -1682,7 +1695,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'reports_mgmt' && activeSubItem === 'report_archive' ? (
+            ) : rTab === 'reports_mgmt' && rSub === 'report_archive' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ArchivePage
                   isDarkMode={isDarkMode}
@@ -1694,7 +1707,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'activity_log' ? (
+            ) : rTab === 'activity_log' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <ActivityLogPage
                   isDarkMode={isDarkMode}
@@ -1705,7 +1718,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'settings' ? (
+            ) : rTab === 'settings' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <SettingsPage
                   isDarkMode={isDarkMode}
@@ -1717,7 +1730,7 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'account_sessions' ? (
+            ) : rTab === 'account_sessions' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <SessionsPage
                   fullName={user?.fullName ?? 'Utilisateur'}
@@ -1732,12 +1745,12 @@ export default function App() {
                   }}
                 />
               </Suspense>
-            ) : activeTab === 'overview' ? (
+            ) : rTab === 'overview' ? (
               // One dashboard: the figures of the till (Pilotage), not the former imported-sales view.
-              <PosModule subId="pos_dashboard" section="pos_admin" />
-            ) : activeTab === 'pos' || activeTab === 'pos_admin' ? (
-              <PosModule subId={activeSubItem} section={activeTab} />
-            ) : activeTab === 'roles_permissions' ? (
+              <PosModule subId="pos_dashboard" section="pos_admin" bare />
+            ) : rTab === 'pos' || rTab === 'pos_admin' ? (
+              <PosModule subId={rSub} section={rTab} bare />
+            ) : rTab === 'roles_permissions' ? (
               <Suspense fallback={<StockPageLoadingFallback />}>
                 <RolesPermissionsPage
                   onNavigateToDashboard={() => {
@@ -1748,11 +1761,9 @@ export default function App() {
               </Suspense>
             ) : (
               // One home dashboard: the Pilotage, fed by the till (the V1 imported-sales dashboard is retired).
-              <PosModule subId="pos_dashboard" section="pos_admin" />
+              <PosModule subId="pos_dashboard" section="pos_admin" bare />
             )}
-        </div>
-      </main>
-      <BottomNav tab={activeTab} sub={activeSubItem} go={go} />
+      </AppFrame>
 
       {/* Action Modals */}
       <ActionModals type={modalType} onClose={() => setModalType(null)} />
@@ -1778,6 +1789,6 @@ export default function App() {
           <span>Données actualisées avec succès !</span>
         </div>
       )}
-    </div>
+    </>
   );
 }

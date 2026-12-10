@@ -713,7 +713,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
                             onClick={() => updateRowTicket(row.id, { serviceType: type })}
                             className={`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${
                               row.ticket.serviceType === type
-                                ? 'bg-[#00A86B] text-white shadow-xs'
+                                ? 'bg-emerald-600 text-white shadow-xs'
                                 : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                             }`}
                           >
@@ -755,7 +755,7 @@ export const ImportSalesPage: React.FC<ImportSalesPageProps> = ({
                           onClick={() => updateRowTicket(row.id, { paymentMethod: method })}
                           className={`px-3 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer inline-flex items-center gap-1.5 ${
                             row.ticket.paymentMethod === method
-                              ? 'bg-[#00A86B] text-white shadow-xs'
+                              ? 'bg-emerald-600 text-white shadow-xs'
                               : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
                           }`}
                         >

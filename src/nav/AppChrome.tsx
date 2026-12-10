@@ -107,7 +107,7 @@ export const BottomNav: React.FC<{ tab: string; sub: string; go: Go }> = ({ tab,
   if (hasPermission('notifications:view')) items.push({ key: 'alerts', label: 'Alertes', icon: TriangleAlert, active: tab === 'notifications', onClick: () => go('notifications', '') });
   items.push({ key: 'me', label: 'Compte', icon: KeyRound, active: tab === 'settings' || tab === 'account_sessions', onClick: () => go('account_sessions', '') });
   return (
-    <nav className="lg:hidden shrink-0 bg-white/95 backdrop-blur-md border-t border-gray-100 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-20">
+    <nav className="md:hidden shrink-0 bg-white/95 backdrop-blur-md border-t border-gray-100 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] z-20">
       <div className="max-w-xl mx-auto grid" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ key, label, icon: Icon, active, onClick }) => (
           <button key={key} onClick={onClick} className={`flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-xl text-[11px] font-semibold cursor-pointer ${active ? 'text-emerald-700' : 'text-gray-500'}`}>

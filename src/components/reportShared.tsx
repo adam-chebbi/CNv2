@@ -189,7 +189,7 @@ export const MiniBarChart: React.FC<{ data: { label: string; value: number }[]; 
 export const MiniLineChart: React.FC<{ data: { label: string; value: number }[]; formatValue?: (n: number) => string; color?: string }> = ({
   data,
   formatValue = formatAmount,
-  color = '#00A86B',
+  color = '#2D7356',
 }) => {
   const width = 560;
   const height = 160;

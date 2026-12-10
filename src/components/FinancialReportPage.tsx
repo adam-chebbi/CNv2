@@ -155,7 +155,7 @@ export const FinancialReportPage: React.FC<FinancialReportPageProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <ReportSection title="Évolution du résultat estimé" description="6 derniers mois.">
-          <MiniLineChart data={series} color={summary.estimatedResult >= 0 ? '#00A86B' : '#dc2626'} />
+          <MiniLineChart data={series} color={summary.estimatedResult >= 0 ? '#2D7356' : '#dc2626'} />
         </ReportSection>
         <ReportSection title="Structure des charges" description="Répartition du mois sélectionné.">
           <MiniBarChart data={costBreakdown} color="bg-amber-500" />

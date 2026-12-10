@@ -25,7 +25,7 @@ export interface PosHub {
   pages: PosPageDef[];
 }
 
-const P = {
+export const POS_PAGES = {
   register: { id: 'pos_register', label: 'Caisse', permission: 'pos:sell', component: page(() => import('./RegisterPage'), 'RegisterPage') },
   floor: { id: 'pos_floor', label: 'Plan de salle', permission: 'floor:view', component: page(() => import('./FloorPage'), 'FloorPage') },
   actions: { id: 'pos_actions', label: 'Actions à traiter', permission: 'actions:view', component: page(() => import('./ActionsPage'), 'ActionsPage') },
@@ -58,6 +58,7 @@ const P = {
   equipment: { id: 'pos_equipment', label: 'Machines', permission: 'equipment:view', component: page(() => import('./EquipmentPage'), 'EquipmentPage') },
   recette: { id: 'pos_recette', label: 'Recette', permission: 'pos:settings', component: page(() => import('./RecettePage'), 'RecettePage') },
 } satisfies Record<string, PosPageDef>;
+const P = POS_PAGES;
 
 // "Caisse & service": what the team uses during service.
 export const POS_HUBS: PosHub[] = [
@@ -96,7 +97,19 @@ const rememberedTab = (hubId: string): string | null => {
   }
 };
 
-export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId, section = 'pos' }) => {
+/** The screen an address opens: a screen id as is, a menu entry (hub) to its remembered or first
+ *  allowed screen, nothing to the first screen of the section the person may use. */
+export const resolvePosPage = (subId: string, section: string, hasPermission: (k: string) => boolean): string => {
+  const can = (p: PosPageDef) => (Array.isArray(p.permission) ? p.permission.some(hasPermission) : hasPermission(p.permission));
+  if (ALL_HUBS.some((h) => h.pages.some((p) => p.id === subId))) return subId;
+  const sectionHubs = section === 'pos_admin' ? POS_ADMIN_HUBS : POS_HUBS;
+  const hub = ALL_HUBS.find((h) => h.id === subId) ?? sectionHubs.find((h) => h.pages.some(can)) ?? ALL_HUBS.find((h) => h.pages.some(can)) ?? POS_HUBS[0];
+  const allowed = hub.pages.filter(can);
+  return (allowed.find((p) => p.id === rememberedTab(hub.id)) ?? allowed[0] ?? hub.pages[0]).id;
+};
+
+// bare: the screen alone — the sidebar section already shows the tabs of its screens.
+export const PosModule: React.FC<{ subId: string; section?: string; bare?: boolean }> = ({ subId, section = 'pos', bare = false }) => {
   const { hasPermission } = useAuth();
   const can = (p: PosPageDef) => (Array.isArray(p.permission) ? p.permission.some(hasPermission) : hasPermission(p.permission));
   // subId is a menu entry, or a screen inside one (links from notifications). Without one, the
@@ -139,7 +152,7 @@ export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId
   const Component = def.component;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      {!bare && <div className="flex flex-wrap items-center justify-end gap-2">
         {allowed.length > 1 && (
           <nav className="flex gap-1 p-1 rounded-2xl bg-gray-100 overflow-x-auto mr-auto max-w-full" aria-label={hub.label}>
             {allowed.map((p) => (
@@ -159,7 +172,7 @@ export const PosModule: React.FC<{ subId: string; section?: string }> = ({ subId
             <HelpCircle size={16} /> Aide
           </button>
         )}
-      </div>
+      </div>}
       <Suspense fallback={<Loading />}>
         <Component key={def.id} />
       </Suspense>

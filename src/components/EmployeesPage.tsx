@@ -675,7 +675,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({
                       <label className={labelClass}>Statut</label>
                       <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg p-0.5 bg-gray-50/50 dark:bg-gray-800/50 w-fit">
                         {EMPLOYEE_STATUSES.map((s) => (
-                          <button key={s} onClick={() => updateDraft({ status: s })} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${draft.status === s ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
+                          <button key={s} onClick={() => updateDraft({ status: s })} className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${draft.status === s ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'}`}>
                             {s}
                           </button>
                         ))}

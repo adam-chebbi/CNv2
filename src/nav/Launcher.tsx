@@ -96,8 +96,8 @@ export const HomeLauncher: React.FC<{ go: Go }> = ({ go }) => {
 
   return (
     <div className="space-y-5 animate-fade-up">
-      <section className="rounded-3xl bg-gray-900 text-white p-5 sm:p-6 relative overflow-hidden">
-        <div className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-emerald-500/20 blur-2xl" aria-hidden />
+      <section className="rounded-2xl bg-gray-900 text-white p-5 sm:p-6 relative overflow-hidden">
+        <div className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-cn-primary/25 blur-2xl" aria-hidden />
         <p className="text-sm text-gray-400 capitalize">{today}</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold mt-0.5">
           {hello}, {user?.fullName?.split(' ')[0] ?? ''}
@@ -145,16 +145,7 @@ export const HomeLauncher: React.FC<{ go: Go }> = ({ go }) => {
               </div>
             </section>
           )}
-          {sections.map((s) => (
-            <section key={s.heading} className="space-y-2">
-              <h2 className="text-sm font-bold text-gray-500 px-1">{s.heading}</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {s.items.map((item) => (
-                  <Tile key={item.id} id={tabOfItem(item.id)} label={item.label} onClick={() => openItem(item, go)} />
-                ))}
-              </div>
-            </section>
-          ))}
+          {/* Every other screen is in the sidebar (the menu button on phones). */}
         </>
       )}
     </div>

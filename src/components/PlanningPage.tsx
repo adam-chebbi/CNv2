@@ -687,7 +687,7 @@ const PlanningWizardModal: React.FC<{
                         <span className="font-semibold text-gray-800 dark:text-gray-200 w-24 shrink-0">{WEEKDAY_LABELS[key]}</span>
                         <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg p-0.5 bg-white dark:bg-gray-800">
                           {(['Repos', 'Travail'] as const).map((dt) => (
-                            <button key={dt} onClick={() => setDayConfig(key, { dayType: dt, shiftIds: dt === 'Repos' ? [] : cfg.shiftIds })} className={`px-3 py-1 text-[11px] font-semibold rounded-md transition cursor-pointer ${cfg.dayType === dt ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300'}`}>
+                            <button key={dt} onClick={() => setDayConfig(key, { dayType: dt, shiftIds: dt === 'Repos' ? [] : cfg.shiftIds })} className={`px-3 py-1 text-[11px] font-semibold rounded-md transition cursor-pointer ${cfg.dayType === dt ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300'}`}>
                               {dt}
                             </button>
                           ))}

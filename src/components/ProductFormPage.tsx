@@ -682,9 +682,9 @@ export const ProductFormPage: React.FC<ProductFormPageProps> = ({
                   <div key={line.id} className="rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40 p-3 space-y-2">
                     <div className="flex items-center gap-2">
                       <div className="flex items-center border border-gray-200 dark:border-gray-700 rounded-lg p-0.5 bg-white dark:bg-gray-900">
-                        <button onClick={() => updateRecipeLine(line.id, { kind: 'ingredient' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'ingredient' ? 'bg-[#00A86B] text-white' : 'text-gray-500'}`}>Ingrédient</button>
-                        <button onClick={() => updateRecipeLine(line.id, { kind: 'subrecipe' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'subrecipe' ? 'bg-[#00A86B] text-white' : 'text-gray-500'}`}>Sous-recette</button>
-                        <button onClick={() => updateRecipeLine(line.id, { kind: 'product', unit: 'unité' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'product' ? 'bg-[#00A86B] text-white' : 'text-gray-500'}`}>Produit</button>
+                        <button onClick={() => updateRecipeLine(line.id, { kind: 'ingredient' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'ingredient' ? 'bg-emerald-600 text-white' : 'text-gray-500'}`}>Ingrédient</button>
+                        <button onClick={() => updateRecipeLine(line.id, { kind: 'subrecipe' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'subrecipe' ? 'bg-emerald-600 text-white' : 'text-gray-500'}`}>Sous-recette</button>
+                        <button onClick={() => updateRecipeLine(line.id, { kind: 'product', unit: 'unité' })} className={`px-2.5 py-1 text-[11px] font-semibold rounded-md cursor-pointer ${line.kind === 'product' ? 'bg-emerald-600 text-white' : 'text-gray-500'}`}>Produit</button>
                       </div>
                       <div className="flex-1" />
                       <button onClick={() => moveRecipeLine(line.id, -1)} disabled={idx === 0} className="p-1 text-gray-400 hover:text-gray-700 disabled:opacity-30 cursor-pointer">▲</button>

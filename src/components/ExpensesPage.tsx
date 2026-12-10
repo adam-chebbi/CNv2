@@ -405,7 +405,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
               onClick={() => handleSelectCategory('all')}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                 selectedCategoryId === 'all'
-                  ? 'bg-[#00A86B] text-white shadow-xs'
+                  ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/70'
               }`}
             >
@@ -420,7 +420,7 @@ export const ExpensesPage: React.FC<ExpensesPageProps> = ({
                 onClick={() => handleSelectCategory(category.id)}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   selectedCategoryId === category.id
-                    ? 'bg-[#00A86B] text-white shadow-xs'
+                    ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/70'
                 }`}
               >

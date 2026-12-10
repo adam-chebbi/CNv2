@@ -192,18 +192,29 @@ export const ProductGrid: React.FC<{
     onAdd({ articleId: a.id, quantity: Math.max(1, pendingQty ?? 1), variantId });
   };
 
-  const chip = (id: string, label: React.ReactNode) => (
-    <button
-      key={id}
-      onClick={() => {
-        setCategory(id);
-        setQuery('');
-      }}
-      className={cx('shrink-0 px-4 min-h-[44px] rounded-full text-sm font-semibold border', category === id && !q ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200 bg-white')}
-    >
-      {label}
-    </button>
-  );
+  const countOf = (id: string) => (id === '__fav' ? favs.length : id === '' ? catalog.articles.length : catalog.articles.filter((a) => a.category === id).length);
+  const chip = (id: string, label: React.ReactNode) => {
+    const on = category === id && !q;
+    return (
+      <button
+        key={id}
+        onClick={() => {
+          setCategory(id);
+          setQuery('');
+        }}
+        aria-pressed={on}
+        className={cx(
+          'shrink-0 px-4 min-h-[44px] rounded-full text-sm font-semibold border transition cursor-pointer',
+          // The Caisse on a wide screen: one column of large category buttons, as on a terminal.
+          fill && 'lg:w-full lg:rounded-xl lg:min-h-[56px] lg:px-3 lg:flex lg:items-center lg:justify-between lg:gap-2 lg:text-left',
+          on ? 'bg-gray-900 text-white border-gray-900' : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300'
+        )}
+      >
+        <span className="lg:line-clamp-2 lg:leading-tight">{label}</span>
+        {fill && <span className={cx('hidden lg:inline text-xs font-bold tabular-nums', on ? 'text-gray-300' : 'text-gray-400')}>{countOf(id)}</span>}
+      </button>
+    );
+  };
 
   return (
     <div className={cx(fill ? 'flex flex-col h-full min-h-0 gap-2' : 'space-y-3')}>
@@ -226,15 +237,24 @@ export const ProductGrid: React.FC<{
             }}
           />
         </div>
-        <div className={cx('flex gap-2 overflow-x-auto pb-1', q && 'opacity-40')}>
-          {fill && favs.length > 0 && chip('__fav', <span className="inline-flex items-center gap-1.5"><Star size={14} /> Favoris</span>)}
+        {!fill && (
+          <div className={cx('flex gap-2 overflow-x-auto pb-1', q && 'opacity-40')}>
+            {chip('', 'Tout')}
+            {categories.map((c) => chip(c, c))}
+          </div>
+        )}
+      </div>
+      <div className={cx(fill && 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2 lg:gap-3')}>
+      {fill && (
+        <div className={cx('shrink-0 flex gap-2 overflow-x-auto pb-1 no-scrollbar lg:flex-col lg:w-36 xl:w-44 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pb-2', q && 'opacity-40')}>
+          {favs.length > 0 && chip('__fav', <span className="inline-flex items-center gap-1.5"><Star size={14} /> Favoris</span>)}
           {chip('', 'Tout')}
           {categories.map((c) => chip(c, c))}
         </div>
-      </div>
-      <div className={cx(fill && 'flex-1 min-h-0 overflow-y-auto overscroll-contain -mx-1 px-1 pb-2')}>
+      )}
+      <div className={cx(fill && 'flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain -mx-1 px-1 pb-2')}>
         {visible.length === 0 && <p className="text-sm text-gray-400 text-center py-10">Aucun produit ne correspond.</p>}
-        <div className={cx('grid gap-2', fill ? 'grid-cols-[repeat(auto-fill,minmax(132px,1fr))]' : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4')}>
+        <div className={cx('grid gap-2', fill ? 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))]' : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4')}>
           {visible.map((a) => {
             const inTicket = counts?.get(a.id) ?? 0;
             const off = a.availability !== 'available';
@@ -251,12 +271,12 @@ export const ProductGrid: React.FC<{
                 }}
                 className={cx(
                   'relative rounded-xl border text-left transition active:scale-[0.97] overflow-hidden flex flex-col',
-                  fill ? 'min-h-[150px]' : 'min-h-[84px] p-3',
+                  fill ? 'min-h-[128px]' : 'min-h-[84px] p-3',
                   off ? 'border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed' : inTicket ? 'border-emerald-500 ring-1 ring-emerald-500 bg-white' : 'border-gray-200 bg-white hover:border-emerald-400'
                 )}
               >
                 {fill && (
-                  <span className="block aspect-[4/3] w-full shrink-0 overflow-hidden" style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
+                  <span className="block h-[72px] lg:h-20 w-full shrink-0 overflow-hidden" style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
                     {a.imageUrl ? (
                       <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('w-full h-full object-cover', off && 'grayscale opacity-60')} />
                     ) : (
@@ -264,7 +284,7 @@ export const ProductGrid: React.FC<{
                         const FamilyIcon = familyIcon(a.name, a.category);
                         return (
                           <span className="w-full h-full flex items-center justify-center text-gray-700/60" title={initials(a.name)}>
-                            <FamilyIcon size={40} />
+                            <FamilyIcon size={30} />
                           </span>
                         );
                       })()
@@ -294,6 +314,7 @@ export const ProductGrid: React.FC<{
             );
           })}
         </div>
+      </div>
       </div>
       {picking && (
         <OptionPicker

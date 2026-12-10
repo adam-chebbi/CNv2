@@ -688,7 +688,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
               }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition cursor-pointer ${
                 selectedMonth === 'all'
-                  ? 'border-emerald-500 bg-[#00A86B] text-white shadow-xs'
+                  ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
                   : 'border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
               }`}
             >
@@ -714,7 +714,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({
                 title={`${m.fullName} ${selectedYear} (${count} tickets enregistrés)`}
                 className={`group relative py-2 px-1 rounded-xl text-center transition-all cursor-pointer flex flex-col items-center justify-center ${
                   isCurrentActive
-                    ? 'bg-[#00A86B] text-white shadow-sm font-bold ring-2 ring-emerald-400/50 dark:ring-emerald-500/50'
+                    ? 'bg-emerald-600 text-white shadow-sm font-bold ring-2 ring-emerald-400/50 dark:ring-emerald-500/50'
                     : hasData
                     ? 'border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/80 text-gray-800 dark:text-gray-200 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-gray-50'
                     : 'border border-dashed border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30 text-gray-400 dark:text-gray-600 hover:text-gray-700'

@@ -511,7 +511,7 @@ export const PurchasesPage: React.FC<PurchasesPageProps> = ({
             key={tab}
             onClick={() => { setStatusTab(tab); setCurrentPage(1); }}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition cursor-pointer ${
-              statusTab === tab ? 'bg-[#00A86B] text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
+              statusTab === tab ? 'bg-emerald-600 text-white shadow-xs' : 'text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-gray-700'
             }`}
           >
             {label} <span className="opacity-70">({count})</span>
