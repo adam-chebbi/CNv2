@@ -47,6 +47,7 @@ import { customerAccountRouter } from './routes/customerAccount.js';
 import { customersRouter } from './routes/customers.js';
 import { reservationsPublicRouter, reservationsRouter } from './routes/reservations.js';
 import { teamRouter } from './routes/team.js';
+import { timeclockKioskRouter } from './routes/timeclockKiosk.js';
 import { alertsRouter } from './routes/alerts.js';
 import { posReportsRouter } from './routes/posReports.js';
 import { equipmentRouter } from './routes/equipment.js';
@@ -112,6 +113,9 @@ export const createApp = (): express.Express => {
 
   app.use('/api/auth', authRouter);
   app.use('/api/events', eventsRouter);
+  // Pointage from the login page: no session (CIN + personal code, inside the café only). Mounted
+  // above the routers that require a session on the bare '/api' prefix.
+  app.use('/api/timeclock-kiosk', timeclockKioskRouter);
   // Must stay ABOVE every router that does `router.use(requireAuth)` on the bare '/api' prefix
   // (productCatalogRouter, expensesRouter, settingsRouter, rolesRouter…): those run for any
   // /api/* path before Express reaches later mounts, so a public route mounted after them would

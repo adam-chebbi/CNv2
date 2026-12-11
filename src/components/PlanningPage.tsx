@@ -27,8 +27,7 @@ import {
   LineChart,
   Users,
   ArrowLeft,
-  ArrowRight,
-} from 'lucide-react';
+  ArrowRight, Timer } from 'lucide-react';
 import {
   Employee,
   Shift,
@@ -131,11 +130,11 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
   const monday = useMemo(() => getMondayOfWeek(weekAnchor), [weekAnchor]);
   const weekDates = useMemo(() => getWeekDates(monday), [monday]);
   // The real clock-ins (Pointage at the till), shown next to the planned schedule.
-  const [clockIns, setClockIns] = useState<Map<string, { start: string | null; end: string | null }>>(new Map());
+  const [clockIns, setClockIns] = useState<Map<string, { start: string | null; end: string | null; lateMinutes: number | null }>>(new Map());
   useEffect(() => {
     let live = true;
-    apiGet<{ presence: { employeeId: string; date: string; start: string | null; end: string | null }[] }>(`/pos/team/presence?from=${weekDates[0]}&to=${weekDates[6]}`)
-      .then((r) => live && setClockIns(new Map(r.presence.map((p) => [`${p.employeeId}|${p.date}`, { start: p.start, end: p.end }]))))
+    apiGet<{ presence: { employeeId: string; date: string; start: string | null; end: string | null; lateMinutes: number | null }[] }>(`/pos/team/presence?from=${weekDates[0]}&to=${weekDates[6]}`)
+      .then((r) => live && setClockIns(new Map(r.presence.map((p) => [`${p.employeeId}|${p.date}`, { start: p.start, end: p.end, lateMinutes: p.lateMinutes }]))))
       .catch(() => live && setClockIns(new Map()));
     return () => {
       live = false;
@@ -301,11 +300,20 @@ export const PlanningPage: React.FC<PlanningPageProps> = ({
                                 {record.shiftIds.length === 2 ? 'Shift 1 + 2' : shiftLabel(record.shiftIds[0], shifts).split(' — ')[0]}
                               </span>
                             )}
-                            {clockIns.get(`${emp.id}|${date}`) && (
-                              <span className="leading-tight text-gray-700 dark:text-gray-200 font-bold" title="Pointage réel">
-                                ⏱ {hhmm(clockIns.get(`${emp.id}|${date}`)!.start)}–{hhmm(clockIns.get(`${emp.id}|${date}`)!.end)}
-                              </span>
-                            )}
+                            {clockIns.get(`${emp.id}|${date}`) && (() => {
+                              const c = clockIns.get(`${emp.id}|${date}`)!;
+                              return (
+                                <span className="leading-tight text-gray-700 dark:text-gray-200 font-bold inline-flex items-center gap-1" title="Pointage réel (arrivée – départ)">
+                                  <Timer size={11} className="shrink-0" />
+                                  {hhmm(c.start)}–{hhmm(c.end)}
+                                  {c.lateMinutes !== null && c.lateMinutes > 10 && (
+                                    <span className={`ml-0.5 px-1 rounded text-[10px] ${c.lateMinutes > 30 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`} title="Minutes après le début du service prévu">
+                                      +{c.lateMinutes} min
+                                    </span>
+                                  )}
+                                </span>
+                              );
+                            })()}
                           </button>
                         </td>
                       );

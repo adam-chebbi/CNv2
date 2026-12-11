@@ -39,6 +39,7 @@ const SERVICE_LABELS: Record<ActionItem['kind'], [string, string, 'high' | 'medi
   offline_sale: ['vente hors ligne à vérifier', 'ventes hors ligne à vérifier', 'medium'],
   stale_session: ['session de caisse trop longue', 'sessions de caisse trop longues', 'high'],
   long_table: ['table ouverte trop longtemps', 'tables ouvertes trop longtemps', 'medium'],
+  late_arrival: ['arrivée en retard', 'arrivées en retard', 'high'],
 };
 // Pure service flow (they come and go within minutes): shown live, not kept in the history.
 const LIVE_ONLY = new Set(['qr_order', 'call_waiter', 'bill']);

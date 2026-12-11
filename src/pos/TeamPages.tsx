@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { BarChart3, Clock, Users } from 'lucide-react';
+import { BarChart3, Clock, KeyRound, Users } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
-import { apiGet, apiPost } from '../api/client';
+import { apiGet, apiPost, apiPut } from '../api/client';
 import { tunisClock } from '../data/pricing';
 import { CLOCK_LABELS, formatMinutes, type ClockAction, type ClockState, type Shift } from '../data/timeclock';
 import { Badge, Btn, Card, cx, dateTime, Empty, ErrorNote, Field, inputCls, Loading, Modal, Money, PageHeader, time, useAction, useLoader } from './ui';
@@ -18,6 +18,10 @@ interface EventView {
   originalAt: string | null;
   incoherent: boolean;
   source: 'self' | 'manual';
+  method: 'account' | 'login_page' | 'manual' | null;
+  distanceM: number | null;
+  lateMinutes: number | null;
+  lateAcknowledged: boolean;
 }
 interface WaiterStats {
   userId: string | null;
@@ -90,6 +94,78 @@ const StatsCards: React.FC<{ s: WaiterStats }> = ({ s }) => (
   </div>
 );
 
+const METHOD_LABEL: Record<string, string> = { account: 'Compte', login_page: 'Page de connexion', manual: 'Ajouté' };
+
+const EventBadges: React.FC<{ e: EventView }> = ({ e }) => (
+  <>
+    {e.method && e.method !== 'manual' && <Badge tone="gray">{METHOD_LABEL[e.method]}</Badge>}
+    {e.distanceM !== null && <Badge tone="gray">{e.distanceM} m du café</Badge>}
+    {e.action === 'in' && e.lateMinutes !== null && e.lateMinutes > 10 && <Badge tone={e.lateMinutes > 30 ? 'red' : 'amber'}>Retard {formatMinutes(e.lateMinutes)}</Badge>}
+  </>
+);
+
+// Codes de pointage: the Direction gives each active employee a personal code for the login page.
+const ClockPinsCard: React.FC = () => {
+  const pins = useLoader(() => apiGet<{ employeeId: string; name: string; poste: string; hasPin: boolean; updatedAt: string | null; locked: boolean }[]>('/pos/team/clock-pins'), []);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [pin, setPin] = useState('');
+  const { busy, error, run } = useAction();
+  return (
+    <Card title={<span className="flex items-center gap-2"><KeyRound size={16} /> Codes de pointage</span>}>
+      <p className="text-xs text-gray-500 mb-2">Chaque salarié pointe depuis la page de connexion avec son CIN et son code, uniquement au café. Le code n’est jamais affiché ni enregistré en clair.</p>
+      <ErrorNote message={pins.error} />
+      {pins.loading ? <Loading /> : (pins.data ?? []).length === 0 ? <Empty>Aucun salarié actif.</Empty> : (
+        <ul className="divide-y divide-gray-100">
+          {pins.data!.map((p) => (
+            <li key={p.employeeId} className="py-2 flex flex-wrap items-center gap-2 text-sm">
+              <span className="flex-1 min-w-[160px]"><span className="font-semibold">{p.name}</span> <span className="text-xs text-gray-500">{p.poste}</span></span>
+              {p.locked ? <Badge tone="red">Bloqué 15 min</Badge> : p.hasPin ? <Badge tone="green">Code défini</Badge> : <Badge tone="amber">Sans code</Badge>}
+              <Btn size="sm" onClick={() => { setEditing({ id: p.employeeId, name: p.name }); setPin(''); }}>{p.hasPin ? 'Changer le code' : 'Définir le code'}</Btn>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <Modal title={`Code de pointage — ${editing.name}`} onClose={() => setEditing(null)}>
+          <div className="space-y-3">
+            <Field label="Nouveau code (4 à 6 chiffres)">
+              <input className={inputCls} type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+            </Field>
+            <p className="text-xs text-gray-500">Évitez les suites (1234), les chiffres répétés et la fin du CIN. Communiquez le code au salarié en personne.</p>
+            <ErrorNote message={error} />
+            <div className="flex justify-end gap-2">
+              <Btn variant="ghost" onClick={() => setEditing(null)}>Annuler</Btn>
+              <Btn variant="primary" busy={busy} disabled={pin.length < 4} onClick={() => run(async () => { await apiPut(`/pos/team/clock-pins/${editing.id}`, { pin }); setEditing(null); await pins.reload(); })}>Enregistrer</Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </Card>
+  );
+};
+
+// The employee's own code, when their account is linked to their HR file.
+const MyPinCard: React.FC = () => {
+  const info = useLoader(() => apiGet<{ linked: boolean; hasPin: boolean }>('/pos/timeclock/me/pin'), []);
+  const [pin, setPin] = useState('');
+  const [saved, setSaved] = useState(false);
+  const { busy, error, run } = useAction();
+  if (!info.data?.linked) return null;
+  return (
+    <Card title={<span className="flex items-center gap-2"><KeyRound size={16} /> Mon code de pointage</span>}>
+      <p className="text-xs text-gray-500">Sert à pointer depuis la page de connexion, avec votre CIN, uniquement au café. {info.data.hasPin ? 'Un code est défini.' : 'Aucun code pour l’instant.'}</p>
+      <div className="flex flex-wrap items-end gap-2 mt-2">
+        <Field label="Nouveau code (4 à 6 chiffres)">
+          <input className={cx(inputCls, 'w-40')} type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => { setSaved(false); setPin(e.target.value.replace(/\D/g, '').slice(0, 6)); }} />
+        </Field>
+        <Btn variant="primary" busy={busy} disabled={pin.length < 4} onClick={() => run(async () => { await apiPut('/pos/timeclock/me/pin', { pin }); setPin(''); setSaved(true); await info.reload(); })}>Enregistrer</Btn>
+      </div>
+      {saved && <p className="text-sm text-emerald-700 mt-2">Code enregistré.</p>}
+      <ErrorNote message={error} />
+    </Card>
+  );
+};
+
 export const TimeclockPage: React.FC = () => {
   const { hasPermission } = useAuth();
   const [range, setRange] = useState({ from: daysAgo(6), to: today() });
@@ -118,6 +194,7 @@ export const TimeclockPage: React.FC = () => {
       )}
       <PeriodPicker from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} />
       {stats.data && <Card title="Mes statistiques"><StatsCards s={stats.data.stats} /></Card>}
+      <MyPinCard />
       <Card title="Mon historique">{d && <ShiftsTable shifts={d.shifts} />}</Card>
       <p className="text-xs text-gray-500">Ce calcul d'heures ne remplace pas un logiciel de paie ni de déclaration sociale.</p>
     </div>
@@ -194,6 +271,7 @@ export const TeamPage: React.FC = () => {
                   <Badge tone={p.state === 'working' ? 'green' : p.state === 'on_break' ? 'amber' : 'gray'}>{STATE_LABEL[p.state]}</Badge>
                   <span>{formatMinutes(p.workedMinutes)}</span>
                   {p.incompleteShifts > 0 && <Badge tone="red">{p.incompleteShifts} incomplet(s)</Badge>}
+                  {(() => { const late = p.events.filter((e) => e.action === 'in' && (e.lateMinutes ?? 0) > 30).length; return late > 0 ? <Badge tone="red">{late} retard(s) de plus de 30 min</Badge> : null; })()}
                 </button>
                 {open === p.userId && (
                   <div className="space-y-2 pl-2">
@@ -202,7 +280,7 @@ export const TeamPage: React.FC = () => {
                     <ul className="text-xs space-y-1">
                       {p.events.map((e) => (
                         <li key={e.id} className="flex items-center gap-2">
-                          <span className="flex-1">{dateTime(e.at)} — {CLOCK_LABELS[e.action]} {e.incoherent && <Badge tone="amber">hors séquence</Badge>} {e.originalAt && <Badge tone="blue">corrigé</Badge>} {e.source === 'manual' && <Badge>ajouté</Badge>}</span>
+                          <span className="flex-1">{dateTime(e.at)} — {CLOCK_LABELS[e.action]} {e.incoherent && <Badge tone="amber">hors séquence</Badge>} {e.originalAt && <Badge tone="blue">corrigé</Badge>} {e.source === 'manual' && <Badge>ajouté</Badge>} <EventBadges e={e} /></span>
                           {hasPermission('timeclock:correct') && <Btn size="sm" variant="ghost" onClick={() => setCorrecting({ event: e, userId: p.userId, name: p.name })}>Corriger</Btn>}
                         </li>
                       ))}
@@ -239,6 +317,7 @@ export const TeamPage: React.FC = () => {
           <p className="text-xs text-gray-500">Une table servie = une visite clôturée, attribuée au serveur principal à la clôture. Le CA va au serveur responsable de chaque article lors de sa validation.</p>
         </Card>
       )}
+      {(hasPermission('hr:manage') || hasPermission('timeclock:correct')) && <ClockPinsCard />}
       {correcting && <CorrectionModal {...correcting} onClose={() => setCorrecting(null)} onDone={() => { setCorrecting(null); void team.reload(); }} />}
     </div>
   );

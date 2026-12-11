@@ -3,12 +3,16 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db/connection.js';
 import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
-import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
+import { requireAnyPermission, requireAuth, requirePermission, type AuthedUser } from '../middleware/auth.js';
 import { recordActivity } from '../lib/activity.js';
 import { hasPermission } from '../lib/posAccess.js';
-import { allowedActions, buildShifts, CLOCK_LABELS, stateAfter, tunisDate, type ClockAction, type ClockEvent } from '../../src/data/timeclock.js';
+import { allowedActions, buildShifts, CLOCK_LABELS, formatMinutes, stateAfter, tunisDate, type ClockAction, type ClockEvent } from '../../src/data/timeclock.js';
 import { tunisClock } from '../../src/data/pricing.js';
-import { recordArrivalPresence } from '../lib/presence.js';
+import { employeeOfUser, recordEmployeeArrival } from '../lib/presence.js';
+import { emitPosEvent } from '../lib/events.js';
+import { rule } from '../lib/rules.js';
+import { registerActionProvider } from './serviceDesk.js';
+import { hashPassword } from '../lib/password.js';
 
 // Équipe, pointage et historique des serveurs (cahier des charges §13).
 
@@ -26,6 +30,11 @@ interface EventRow {
   incoherent: number;
   source: 'self' | 'manual';
   created_at: string;
+  employee_id: string | null;
+  method: string | null;
+  distance_m: number | null;
+  late_minutes: number | null;
+  late_ack_at: string | null;
 }
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -59,7 +68,20 @@ const shiftsFor = (rows: EventRow[], from: string, to: string) =>
     .filter((s) => s.date >= from && s.date <= to)
     .map((s) => ({ ...s, corrected: s.eventIds.some((id) => rows.find((r) => r.id === id)?.original_at || rows.find((r) => r.id === id)?.source === 'manual') }));
 
-const serializeEvent = (r: EventRow) => ({ id: r.id, action: r.action, at: r.occurred_at, originalAt: r.original_at, incoherent: r.incoherent === 1, source: r.source });
+const serializeEvent = (r: EventRow) => ({
+  id: r.id, action: r.action, at: r.occurred_at, originalAt: r.original_at, incoherent: r.incoherent === 1, source: r.source,
+  method: r.method, distanceM: r.distance_m, lateMinutes: r.late_minutes, lateAcknowledged: Boolean(r.late_ack_at),
+});
+
+// A person who clocks: a login account, or an HR employee without one ("emp:<id>").
+export const resolvePerson = (personId: string): { id: string; full_name: string; employeeId: string | null } | null => {
+  if (personId.startsWith('emp:')) {
+    const e = db.prepare('SELECT id, first_name, last_name FROM employees WHERE id = ?').get(personId.slice(4)) as { id: string; first_name: string; last_name: string } | undefined;
+    return e ? { id: personId, full_name: `${e.first_name} ${e.last_name}`.trim(), employeeId: e.id } : null;
+  }
+  const u = db.prepare('SELECT id, full_name, employee_id FROM users WHERE id = ?').get(personId) as { id: string; full_name: string; employee_id: string | null } | undefined;
+  return u ? { id: u.id, full_name: u.full_name, employeeId: u.employee_id } : null;
+};
 
 // --- Pointer -----------------------------------------------------------------------------------------
 
@@ -71,36 +93,56 @@ teamRouter.get('/timeclock/me', requirePermission('timeclock:self'), asyncHandle
   res.json({ ...q, state, allowed: allowedActions(state), shifts: shiftsFor(rows, q.from, q.to), events: rows.map(serializeEvent) });
 }));
 
+// One clock action, whatever the way it was made (own account, login page): the time is the
+// server's, a double tap within a minute is ignored, an out-of-sequence action is kept but flagged.
+// An arrival writes the HR presence of the day and keeps how late it was against the planning.
+export interface ClockInput {
+  personId: string; // the login account, or "emp:<employee id>" for an employee without one
+  personName: string;
+  employeeId: string | null;
+  action: ClockAction;
+  method: 'account' | 'login_page';
+  distanceM: number | null;
+}
+
+export const recordClock = (input: ClockInput): { state: ReturnType<typeof stateAfter>; allowed: ClockAction[]; recorded: boolean; at: string; lateMinutes: number | null } => {
+  const previous = lastAction(input.personId);
+  const recent = db
+    .prepare("SELECT 1 FROM timeclock_events WHERE user_id = ? AND action = ? AND status = 'active' AND occurred_at > ?")
+    .get(input.personId, input.action, new Date(Date.now() - 60_000).toISOString());
+  const now = new Date().toISOString();
+  let lateMinutes: number | null = null;
+  if (!recent) {
+    const incoherent = !allowedActions(stateAfter(previous)).includes(input.action);
+    const id = randomUUID();
+    db.transaction(() => {
+      db.prepare(
+        "INSERT INTO timeclock_events (id, user_id, user_name, action, occurred_at, incoherent, source, created_at, employee_id, method, distance_m) VALUES (?, ?, ?, ?, ?, ?, 'self', ?, ?, ?, ?)"
+      ).run(id, input.personId, input.personName, input.action, now, incoherent ? 1 : 0, now, input.employeeId, input.method, input.distanceM);
+      const how = input.method === 'login_page' ? ' (page de connexion)' : '';
+      recordActivity('Pointage', CLOCK_LABELS[input.action], `${incoherent ? `${CLOCK_LABELS[input.action]} (hors séquence)` : CLOCK_LABELS[input.action]}${how}`, input.personName, {
+        userId: input.personId.startsWith('emp:') ? undefined : input.personId,
+        entityType: 'timeclock_event',
+        entityId: id,
+      });
+      // The arrival is the HR presence of the day (Planning & Présence).
+      if (input.action === 'in' && input.employeeId) {
+        lateMinutes = recordEmployeeArrival(input.employeeId, now, input.personName).lateMinutes;
+        if (lateMinutes !== null) db.prepare('UPDATE timeclock_events SET late_minutes = ? WHERE id = ?').run(lateMinutes, id);
+      }
+    })();
+    emitPosEvent({ type: 'actions.changed' });
+  }
+  const state = stateAfter(lastAction(input.personId));
+  return { state, allowed: allowedActions(state), recorded: !recent, at: now, lateMinutes };
+};
+
 // Logging in is never an arrival: the employee taps the action. The time is the server's (§13.2).
-// An action out of sequence is still recorded — flagged as incoherent for the managers.
 teamRouter.post('/timeclock', requirePermission('timeclock:self'), asyncHandler((req, res) => {
   const { action } = z.object({ action: z.enum(['in', 'break_start', 'break_end', 'out']) }).parse(req.body);
   const user = req.user!;
-  const previous = lastAction(user.id);
-  // Debounce: the same action twice within a minute is a double tap, not a second event.
-  const recent = db
-    .prepare("SELECT 1 FROM timeclock_events WHERE user_id = ? AND action = ? AND status = 'active' AND occurred_at > ?")
-    .get(user.id, action, new Date(Date.now() - 60_000).toISOString());
-  if (!recent) {
-    const incoherent = !allowedActions(stateAfter(previous)).includes(action);
-    const now = new Date().toISOString();
-    db.transaction(() => {
-      db.prepare("INSERT INTO timeclock_events (id, user_id, user_name, action, occurred_at, incoherent, source, created_at) VALUES (?, ?, ?, ?, ?, ?, 'self', ?)").run(
-        randomUUID(),
-        user.id,
-        user.fullName,
-        action,
-        now,
-        incoherent ? 1 : 0,
-        now
-      );
-      recordActivity('Pointage', CLOCK_LABELS[action], incoherent ? `${CLOCK_LABELS[action]} (hors séquence)` : CLOCK_LABELS[action], user.fullName, { userId: user.id });
-      // The arrival is the HR presence of the day (Planning & Présence).
-      if (action === 'in') recordArrivalPresence(user.id, now, user.fullName);
-    })();
-  }
-  const state = stateAfter(lastAction(user.id));
-  res.status(201).json({ state, allowed: allowedActions(state) });
+  const r = recordClock({ personId: user.id, personName: user.fullName, employeeId: employeeOfUser(user.id), action, method: 'account', distanceM: null });
+  res.status(201).json({ state: r.state, allowed: r.allowed });
 }));
 
 // --- Team view and corrections -----------------------------------------------------------------------
@@ -176,17 +218,17 @@ teamRouter.post('/timeclock/events/:id/correct', requirePermission('timeclock:co
 // Completing a forgotten event (typically a departure) — entered by a manager, with a reason.
 teamRouter.post('/timeclock/events', requirePermission('timeclock:correct'), asyncHandler((req, res) => {
   const body = z.object({ userId: z.string().min(1), action: z.enum(['in', 'break_start', 'break_end', 'out']), at: isoNotFuture, reason }).parse(req.body);
-  const employee = db.prepare('SELECT id, full_name FROM users WHERE id = ?').get(body.userId) as { id: string; full_name: string } | undefined;
+  const employee = resolvePerson(body.userId);
   if (!employee) throw notFound('Salarié');
   const user = req.user!;
   const id = randomUUID();
   const at = new Date(body.at).toISOString();
   const now = new Date().toISOString();
   db.transaction(() => {
-    db.prepare("INSERT INTO timeclock_events (id, user_id, user_name, action, occurred_at, source, created_at) VALUES (?, ?, ?, ?, ?, 'manual', ?)").run(id, employee.id, employee.full_name, body.action, at, now);
+    db.prepare("INSERT INTO timeclock_events (id, user_id, user_name, action, occurred_at, source, created_at, employee_id, method) VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, 'manual')").run(id, employee.id, employee.full_name, body.action, at, now, employee.employeeId);
     db.prepare("INSERT INTO timeclock_corrections (id, event_id, kind, after_at, reason, created_by_id, created_by, created_at) VALUES (?, ?, 'add', ?, ?, ?, ?, ?)").run(randomUUID(), id, at, body.reason, user.id, user.fullName, now);
     recordActivity('Pointage', 'Ajout', `${employee.full_name} — ${CLOCK_LABELS[body.action]} ${tunisDate(at)} — ${body.reason}`, user.fullName, { userId: user.id, entityType: 'timeclock_event', entityId: id, after: body });
-    if (body.action === 'in') recordArrivalPresence(employee.id, at, user.fullName);
+    if (body.action === 'in' && employee.employeeId) recordEmployeeArrival(employee.employeeId, at, user.fullName);
   })();
   res.status(201).json({ id });
 }));
@@ -258,20 +300,122 @@ teamRouter.get('/stats/waiters', requirePermission('stats:team'), asyncHandler((
 }));
 
 teamRouter.get('/team/members', requireAnyPermission('timeclock:correct', 'timeclock:team'), asyncHandler((_req, res) => {
-  res.json((db.prepare('SELECT id, full_name AS name FROM users WHERE is_active = 1 ORDER BY full_name').all() as { id: string; name: string }[]));
+  const accounts = db.prepare('SELECT id, full_name AS name FROM users WHERE is_active = 1').all() as { id: string; name: string }[];
+  // HR employees without a login account clock in from the login page: they can be corrected too.
+  const withoutAccount = db
+    .prepare("SELECT 'emp:' || e.id AS id, e.first_name || ' ' || e.last_name AS name FROM employees e WHERE e.status = 'Actif' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = e.id)")
+    .all() as { id: string; name: string }[];
+  res.json([...accounts, ...withoutAccount].sort((a, b) => a.name.localeCompare(b.name, 'fr')));
 }));
 
 // Planning & Présence: the real clock-ins of each HR employee (through their login), next to the
 // planned schedule.
 teamRouter.get('/team/presence', requireAnyPermission('hr:view', 'hr:manage', 'timeclock:team'), asyncHandler((req, res) => {
   const q = defaultRange(z.object({ from: date.optional(), to: date.optional() }).parse(req.query));
-  const linked = db.prepare('SELECT id, employee_id FROM users WHERE employee_id IS NOT NULL').all() as { id: string; employee_id: string }[];
-  const rows = activeEvents(null, q.from, q.to);
-  const out: { employeeId: string; date: string; start: string | null; end: string | null; workedMinutes: number | null }[] = [];
-  linked.forEach((u) => {
-    shiftsFor(rows.filter((r) => r.user_id === u.id), q.from, q.to).forEach((s) =>
-      out.push({ employeeId: u.employee_id, date: s.date, start: s.start, end: s.end, workedMinutes: s.workedMinutes })
-    );
+  // Each clock event belongs to an HR employee: through its own column (login page, newer events)
+  // or through the login account linked to the employee.
+  const linked = new Map((db.prepare('SELECT id, employee_id FROM users WHERE employee_id IS NOT NULL').all() as { id: string; employee_id: string }[]).map((u) => [u.id, u.employee_id]));
+  const rows = activeEvents(null, q.from, q.to) as (EventRow & { employee_id?: string | null; late_minutes?: number | null })[];
+  const byEmployee = new Map<string, typeof rows>();
+  rows.forEach((r) => {
+    const emp = r.employee_id ?? linked.get(r.user_id) ?? (r.user_id.startsWith('emp:') ? r.user_id.slice(4) : null);
+    if (emp) byEmployee.set(emp, [...(byEmployee.get(emp) ?? []), r]);
+  });
+  const out: { employeeId: string; date: string; start: string | null; end: string | null; workedMinutes: number | null; lateMinutes: number | null; events: { action: ClockAction; at: string }[] }[] = [];
+  byEmployee.forEach((list, employeeId) => {
+    shiftsFor(list, q.from, q.to).forEach((s) => {
+      const events = list.filter((r) => s.eventIds.includes(r.id));
+      const arrival = events.find((r) => r.action === 'in');
+      out.push({
+        employeeId, date: s.date, start: s.start, end: s.end, workedMinutes: s.workedMinutes,
+        lateMinutes: arrival?.late_minutes ?? null,
+        events: events.map((r) => ({ action: r.action, at: r.occurred_at })),
+      });
+    });
   });
   res.json({ ...q, presence: out });
+}));
+
+// --- Codes de pointage (login page) ------------------------------------------------------------------
+
+const pinSchema = z.string().regex(/^\d{4,6}$/, 'Le code compte 4 à 6 chiffres.');
+const TRIVIAL = new Set(['0000', '1111', '1234', '12345', '123456', '4321', '0123', '9999', '00000', '000000', '111111', '654321']);
+const assertGoodPin = (pin: string, cin: string) => {
+  if (TRIVIAL.has(pin) || /^(\d)\1+$/.test(pin)) throw new ApiError(400, 'Code trop simple : évitez les suites et les chiffres répétés.');
+  if (cin.replace(/\D/g, '').endsWith(pin)) throw new ApiError(400, 'Le code ne doit pas reprendre la fin du CIN.');
+};
+
+// Active employees with the state of their code; the Direction gives each one their code.
+teamRouter.get('/team/clock-pins', requireAnyPermission('hr:manage', 'timeclock:correct'), asyncHandler((_req, res) => {
+  const rows = db
+    .prepare("SELECT id, first_name, last_name, poste, clock_pin_hash IS NOT NULL AS has_pin, clock_pin_updated_at, clock_pin_locked_until FROM employees WHERE status = 'Actif' ORDER BY first_name, last_name")
+    .all() as { id: string; first_name: string; last_name: string; poste: string; has_pin: number; clock_pin_updated_at: string | null; clock_pin_locked_until: string | null }[];
+  res.json(rows.map((r) => ({
+    employeeId: r.id, name: `${r.first_name} ${r.last_name}`.trim(), poste: r.poste, hasPin: r.has_pin === 1, updatedAt: r.clock_pin_updated_at,
+    locked: Boolean(r.clock_pin_locked_until && Date.parse(r.clock_pin_locked_until) > Date.now()),
+  })));
+}));
+
+teamRouter.put('/team/clock-pins/:employeeId', requireAnyPermission('hr:manage', 'timeclock:correct'), asyncHandler((req, res) => {
+  const { pin } = z.object({ pin: pinSchema }).parse(req.body);
+  const e = db.prepare('SELECT id, first_name, last_name, cin_number FROM employees WHERE id = ?').get(req.params.employeeId) as { id: string; first_name: string; last_name: string; cin_number: string } | undefined;
+  if (!e) throw notFound('Salarié');
+  assertGoodPin(pin, e.cin_number);
+  const now = new Date().toISOString();
+  db.prepare('UPDATE employees SET clock_pin_hash = ?, clock_pin_failed = 0, clock_pin_locked_until = NULL, clock_pin_updated_at = ? WHERE id = ?').run(hashPassword(pin), now, e.id);
+  // The code itself is never written in the journal.
+  recordActivity('Pointage', 'Code de pointage', `${e.first_name} ${e.last_name} — code défini`, req.user!.fullName, { userId: req.user!.id, entityType: 'employee', entityId: e.id });
+  res.json({ ok: true, updatedAt: now });
+}));
+
+// The employee changes their own code from "Mon pointage" (their account must be linked to their file).
+teamRouter.put('/timeclock/me/pin', requirePermission('timeclock:self'), asyncHandler((req, res) => {
+  const { pin } = z.object({ pin: pinSchema }).parse(req.body);
+  const employeeId = employeeOfUser(req.user!.id);
+  if (!employeeId) throw new ApiError(409, 'Votre compte n’est pas relié à une fiche salarié : demandez à la direction.');
+  const e = db.prepare('SELECT cin_number FROM employees WHERE id = ?').get(employeeId) as { cin_number: string };
+  assertGoodPin(pin, e.cin_number);
+  db.prepare('UPDATE employees SET clock_pin_hash = ?, clock_pin_failed = 0, clock_pin_locked_until = NULL, clock_pin_updated_at = ? WHERE id = ?').run(hashPassword(pin), new Date().toISOString(), employeeId);
+  recordActivity('Pointage', 'Code de pointage', `${req.user!.fullName} — code modifié`, req.user!.fullName, { userId: req.user!.id, entityType: 'employee', entityId: employeeId });
+  res.json({ ok: true });
+}));
+
+teamRouter.get('/timeclock/me/pin', requirePermission('timeclock:self'), asyncHandler((req, res) => {
+  const employeeId = employeeOfUser(req.user!.id);
+  const has = employeeId ? Boolean((db.prepare('SELECT clock_pin_hash FROM employees WHERE id = ?').get(employeeId) as { clock_pin_hash: string | null } | undefined)?.clock_pin_hash) : false;
+  res.json({ linked: Boolean(employeeId), hasPin: has });
+}));
+
+// --- Late arrivals: an action for the Direction until seen ------------------------------------------
+
+const seesLateArrivals = (user: AuthedUser) => user.isSuperAdmin || hasPermission(user, 'timeclock:team');
+
+registerActionProvider((user) => {
+  if (!seesLateArrivals(user)) return [];
+  const threshold = rule<number>('timeclock_late_alert_min');
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const rows = db
+    .prepare("SELECT id, user_name, occurred_at, late_minutes FROM timeclock_events WHERE action = 'in' AND status = 'active' AND late_minutes > ? AND late_ack_at IS NULL AND occurred_at >= ? ORDER BY occurred_at")
+    .all(threshold, since) as { id: string; user_name: string; occurred_at: string; late_minutes: number }[];
+  return rows.map((r) => {
+    const { date, time } = tunisClock(new Date(r.occurred_at));
+    return {
+      id: `late:${r.id}`,
+      kind: 'late_arrival' as const,
+      title: `${r.user_name} — arrivée avec ${formatMinutes(r.late_minutes)} de retard`,
+      detail: `Pointé le ${date.split('-').reverse().join('/')} à ${time}, après le début du service prévu.`,
+      status: 'open',
+      createdAt: r.occurred_at,
+      refId: r.id,
+    };
+  });
+});
+
+teamRouter.post('/timeclock/events/:id/ack-late', asyncHandler((req, res) => {
+  const user = req.user!;
+  if (!seesLateArrivals(user)) throw new ApiError(403, 'Action non autorisée.');
+  const r = db.prepare('UPDATE timeclock_events SET late_ack_at = ?, late_ack_by = ? WHERE id = ? AND late_ack_at IS NULL').run(new Date().toISOString(), user.fullName, req.params.id);
+  if (r.changes === 0) throw notFound('Pointage');
+  emitPosEvent({ type: 'actions.changed' });
+  res.json({ ok: true });
 }));

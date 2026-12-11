@@ -684,6 +684,7 @@ export const applyPosSchema = (db: Db): void => {
   applySplitBills(db);
   db.exec(INSIGHTS);
   applyCaisseUpgrades(db);
+  applyTimeclockKiosk(db);
   // A register exists out of the box; more can be added from the settings.
   const hasRegister = db.prepare('SELECT 1 FROM cash_registers LIMIT 1').get();
   if (!hasRegister) {
@@ -1041,4 +1042,23 @@ const applyCaisseUpgrades = (db: Db): void => {
     );
     CREATE INDEX IF NOT EXISTS idx_alert_log_open ON alert_log(key) WHERE resolved_at IS NULL;
   `);
+};
+
+// ---------------------------------------------------------------- Pointage depuis la page de connexion
+// An employee clocks in from the login page with their CIN and a personal code (PIN), only inside
+// the café's radius. The PIN lives on the HR record (an employee may have no login account); only
+// its hash is kept. Each event says how it was made, how far from the café, and how late it was
+// against the planned shift (the Direction is alerted beyond the rule's delay). Additive only.
+const applyTimeclockKiosk = (db: Db): void => {
+  addColumn(db, 'employees', 'clock_pin_hash', 'clock_pin_hash TEXT');
+  addColumn(db, 'employees', 'clock_pin_failed', 'clock_pin_failed INTEGER NOT NULL DEFAULT 0');
+  addColumn(db, 'employees', 'clock_pin_locked_until', 'clock_pin_locked_until TEXT');
+  addColumn(db, 'employees', 'clock_pin_updated_at', 'clock_pin_updated_at TEXT');
+  addColumn(db, 'timeclock_events', 'employee_id', 'employee_id TEXT');
+  addColumn(db, 'timeclock_events', 'method', 'method TEXT');
+  addColumn(db, 'timeclock_events', 'distance_m', 'distance_m INTEGER');
+  addColumn(db, 'timeclock_events', 'late_minutes', 'late_minutes INTEGER');
+  addColumn(db, 'timeclock_events', 'late_ack_at', 'late_ack_at TEXT');
+  addColumn(db, 'timeclock_events', 'late_ack_by', 'late_ack_by TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_timeclock_employee ON timeclock_events(employee_id, occurred_at)');
 };

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { focusTableOnPlan } from './floor/tableLook';
-import { Bell, CalendarClock, MapPin, ClipboardList, Clock, HandCoins, MessageSquare, Receipt, ShoppingBag, Undo2, Users, Vault, WifiOff } from 'lucide-react';
+import { AlarmClock, Bell, CalendarClock, MapPin, ClipboardList, Clock, HandCoins, MessageSquare, Receipt, ShoppingBag, Undo2, Users, Vault, WifiOff } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type ActionItem } from './api';
+import { apiPost } from '../api/client';
 import { useCashSession } from './CashSessionControls';
 import { VisitPanel } from './VisitPanel';
 import { TableOrderOverlay } from './caisse/TableOrderOverlay';
@@ -25,6 +26,7 @@ const KIND: Record<ActionItem['kind'], { icon: React.ComponentType<{ size?: numb
   refund: { icon: HandCoins, tone: 'border-l-rose-500' },
   stale_session: { icon: Vault, tone: 'border-l-red-600' },
   long_table: { icon: Clock, tone: 'border-l-amber-500' },
+  late_arrival: { icon: AlarmClock, tone: 'border-l-red-500' },
 };
 
 // A cashier's refund request: accepted (credit note + refund) or refused with a reason.
@@ -114,6 +116,11 @@ export const ActionsPage: React.FC = () => {
                       </Btn>
                     )}
                     {a.kind === 'refund' && <RefundDecision id={a.refId} onDone={() => void actions.reload()} />}
+                    {a.kind === 'late_arrival' && (
+                      <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await apiPost(`/pos/timeclock/events/${a.refId}/ack-late`, {}); await actions.reload(); })}>
+                        Vu
+                      </Btn>
+                    )}
                     {a.tableId && hasPermission('floor:view') && (
                       <Btn size="sm" variant="ghost" onClick={() => focusTableOnPlan(a.tableId!)} aria-label={`Voir ${a.tableName ?? 'la table'} sur le plan`}>
                         <MapPin size={14} /> Plan

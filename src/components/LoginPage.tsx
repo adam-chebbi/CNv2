@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { AlarmClock, LoaderCircle } from 'lucide-react';
+import { ClockInModal } from './ClockInModal';
 import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../api/client';
 
@@ -43,6 +44,7 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [clockOpen, setClockOpen] = useState(false);
 
   const reduceMotion = useMemo(prefersReducedMotion, []);
   const [phase, setPhase] = useState<Phase>(reduceMotion ? 'settled' : 'blank');
@@ -96,6 +98,19 @@ export const LoginPage: React.FC = () => {
         <span className="absolute left-[48%] bottom-6 w-10 h-24 rounded-full bg-gray-300/25 blur-xl animate-steam-rise" style={{ animationDelay: '1.6s' }} />
         <span className="absolute left-[74%] bottom-14 w-7 h-16 rounded-full bg-gray-300/30 blur-xl animate-steam-rise" style={{ animationDelay: '3.1s' }} />
       </div>
+
+      {/* Pointage: a small button in the corner, for employees arriving or leaving (no session). */}
+      <button
+        type="button"
+        onClick={() => setClockOpen(true)}
+        className="absolute z-20 top-[max(1rem,env(safe-area-inset-top))] right-4 inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl border border-gray-200 bg-white/90 backdrop-blur text-sm font-semibold text-gray-700 shadow-xs hover:bg-white hover:border-emerald-300 cursor-pointer"
+        aria-label="Pointage des salariés"
+        title="Pointage des salariés"
+      >
+        <AlarmClock size={18} className="text-emerald-700" />
+        <span className="hidden sm:inline">Pointage</span>
+      </button>
+      {clockOpen && <ClockInModal onClose={() => setClockOpen(false)} />}
 
       {/* Title: types out centered, then settles at top-center at a smaller scale */}
       <div
