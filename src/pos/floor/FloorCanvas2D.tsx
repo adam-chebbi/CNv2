@@ -54,12 +54,15 @@ interface Props {
   onTableLongPress?: (id: string) => void;
   // Service view: plain colours instead of texture images (lighter on terminals and weak Wi-Fi).
   flat?: boolean;
+  // Service view: an element that does something when touched (the comptoir opens the counter sale).
+  onElement?: (element: FloorElement) => void;
+  isElementActive?: (element: FloorElement) => boolean;
 }
 
 const DEFAULT_LOOK: TableLook = { fill: '#f5efe6', stroke: '#8b6b4a' };
 const MARGIN = 60;
 
-export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, editable, selection, onSelect, onMove, showBackground = editable, grid = 10, className, onDropItem, modelThumbs, fixed, onTableLongPress, flat = false }) => {
+export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, editable, selection, onSelect, onMove, showBackground = editable, grid = 10, className, onDropItem, modelThumbs, fixed, onTableLongPress, flat = false, onElement, isElementActive }) => {
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
   const [dropping, setDropping] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -145,7 +148,14 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
     const isSel = selected('element', el.id);
     const color = el.color ?? '#bbb';
     const fill = el.material ? fillOf(el.material, color) : color;
-    const common = { onPointerDown: (e: React.PointerEvent) => startItem(e, { type: 'element', id: el.id }, { x: el.x, y: el.y }), style: { cursor: editable ? 'move' : 'default' } };
+    const active = !editable && Boolean(onElement) && (isElementActive?.(el) ?? false);
+    const common = {
+      onPointerDown: (e: React.PointerEvent) => startItem(e, { type: 'element', id: el.id }, { x: el.x, y: el.y }),
+      onClick: active ? () => onElement?.(el) : undefined,
+      role: active ? 'button' : undefined,
+      'aria-label': active ? el.label ?? el.kind : undefined,
+      style: { cursor: editable ? 'move' : active ? 'pointer' : 'default' },
+    };
     const w = el.width;
     const h = el.height;
     let body: React.ReactNode;
@@ -220,6 +230,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
           </text>
         )}
         {isSel && <rect x={-6} y={-6} width={w + 12} height={h + 12} fill="none" stroke="#059669" strokeWidth={3} strokeDasharray="8 6" />}
+        {active && <rect x={-4} y={-4} width={w + 8} height={h + 8} rx={10} fill="none" stroke="#059669" strokeWidth={4} />}
       </g>
     );
   });

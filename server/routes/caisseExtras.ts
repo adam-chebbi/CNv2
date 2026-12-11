@@ -20,6 +20,7 @@ import { formatDt } from '../../src/data/money.js';
 import { PAYMENT_METHOD_LABELS, type PaymentMethod, type SessionSummary } from '../../src/data/cashSession.js';
 import { zReportDocument, type ZReport } from '../../src/data/zReport.js';
 import { giveawaysBetween } from '../lib/giveaways.js';
+import { idleVisits, isVisitIdle } from '../lib/serviceAlerts.js';
 
 // Rapport Z, demandes de remboursement et alertes de durée (session de caisse, table ouverte).
 
@@ -311,29 +312,24 @@ registerActionProvider((user) => {
   }));
 });
 
-// A table open longer than the rule says (forgotten release, guests gone without paying).
-const longOpenSince = () => new Date(Date.now() - rule<number>('table_open_alert_hours') * 3600_000).toISOString();
-
+// A table that has ordered nothing for longer than the rule says (forgotten release, guests gone
+// without paying), counted from its last order (server/lib/serviceAlerts.ts).
 registerActionProvider(() => {
   const hours = rule<number>('table_open_alert_hours');
-  const rows = db
-    .prepare("SELECT v.id, v.opened_at, v.primary_waiter_name, t.id AS table_id, t.name FROM visits v JOIN dining_tables t ON t.id = v.table_id WHERE v.status = 'open' AND v.opened_at < ? ORDER BY v.opened_at")
-    .all(longOpenSince()) as { id: string; opened_at: string; primary_waiter_name: string | null; table_id: string; name: string }[];
-  return rows.map((v) => ({
+  return idleVisits().map((v) => ({
     id: `long-table:${v.id}`,
     kind: 'long_table' as const,
-    title: `Table ouverte depuis plus de ${hours} h`,
-    detail: v.primary_waiter_name ? `Serveur : ${v.primary_waiter_name}` : 'Vérifiez si la table doit être libérée.',
-    tableId: v.table_id,
-    tableName: v.name,
+    title: `Table sans nouvelle commande depuis plus de ${hours} h`,
+    detail: v.primaryWaiterName ? `Serveur : ${v.primaryWaiterName}` : 'Vérifiez si la table doit être libérée.',
+    tableId: v.tableId,
+    tableName: v.tableName,
     status: 'open',
-    createdAt: v.opened_at,
+    createdAt: v.idleSince,
     refId: v.id,
   }));
 });
 
 registerTableStateProvider((_tableId, visitId) => {
   if (!visitId) return { longOpen: false };
-  const v = db.prepare('SELECT opened_at FROM visits WHERE id = ?').get(visitId) as { opened_at: string } | undefined;
-  return { longOpen: Boolean(v && v.opened_at < longOpenSince()) };
+  return { longOpen: isVisitIdle(visitId) };
 });

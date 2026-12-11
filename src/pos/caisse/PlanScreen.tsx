@@ -1,15 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { buildTableLook, useTableSignals } from '../floor/tableLook';
-import { Bell, CalendarClock, Hash, Lock, Receipt, ShoppingBag, Users } from 'lucide-react';
+import { Bell, CalendarClock, Lock, Receipt, ShoppingBag, Users } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
+import { CounterChoice, counterElementsOf } from './CounterChoice';
 import { posApi, type FloorAsset, type FloorState, type LiveTable } from '../api';
 import { FloorCanvas2D, type TableLook } from '../floor/FloorCanvas2D';
 import { COLORS, STYLE, tableState } from '../FloorPage';
 import { Btn, cx, elapsed, ErrorNote, Modal, useAction, useNow } from '../ui';
 
 // Caisse — screen A, the default screen: the café's plan fitted to the screen (no zoom, no pan), one
-// button per area, and the big "Comptoir" button. One tap on a table opens its order; a free table
-// first asks for the number of guests. Long press on an occupied table opens its menu.
+// button per area. One tap on a table opens its order; a free table first asks for the number of
+// guests. Long press on an occupied table opens its menu. The comptoir drawn on the plan opens the
+// counter sale (on the spot or takeaway); a plan without a comptoir keeps a "Comptoir" button.
+
 
 const AREA_KEY = 'cn_caisse_area';
 const readArea = (): string => {
@@ -25,7 +28,8 @@ export const PlanScreen: React.FC<{
   assets: FloorAsset[];
   error: string | null;
   onOpen: (visitId: string, opts?: { justOpened?: boolean; menu?: boolean }) => void;
-  onCounter: () => void;
+  // The counter sale, on the spot or takeaway; absent for a profile that doesn't sell at the counter.
+  onCounter?: (serviceType: 'dine_in' | 'takeaway') => void;
 }> = ({ floor, assets, error, onOpen, onCounter }) => {
   const { hasPermission } = useAuth();
   const now = useNow();
@@ -46,7 +50,9 @@ export const PlanScreen: React.FC<{
   const tables = (floor?.tables ?? []).filter((t) => t.areaId === area?.id);
   const elements = (floor?.elements ?? []).filter((e) => e.areaId === area?.id);
   const [opening, setOpening] = useState<LiveTable | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [counterAsk, setCounterAsk] = useState(false);
+  const counterEls = counterElementsOf(elements);
+  const anyCounter = counterElementsOf(floor?.elements ?? []).length > 0;
   const [notice, setNotice] = useState<string | null>(null);
 
   const attention = (t: LiveTable) => t.accessible && (t.pendingOrders > 0 || t.billRequested || t.waiterCalled);
@@ -90,14 +96,12 @@ export const PlanScreen: React.FC<{
             ))}
           {areas.length === 1 && <p className="text-base font-bold text-gray-800 px-1 self-center">{areas[0].name}</p>}
         </div>
-        {areas.length > 0 && (
-          <Btn onClick={() => setSearching(true)} aria-label="Aller à une table" title="Aller à une table par son numéro">
-            <Hash size={18} />
+        {/* No comptoir drawn on any plan: the counter sale stays one tap away. */}
+        {onCounter && areas.length > 0 && !anyCounter && (
+          <Btn variant="primary" size="lg" onClick={() => setCounterAsk(true)} className="shrink-0">
+            <ShoppingBag size={20} /> Comptoir
           </Btn>
         )}
-        <Btn variant="primary" size="lg" onClick={onCounter} className="shrink-0">
-          <ShoppingBag size={20} /> Comptoir
-        </Btn>
       </div>
 
       {notice && <p className="shrink-0 rounded-xl bg-gray-900 text-white text-sm px-4 py-2 flex items-center gap-2"><Lock size={15} /> {notice}</p>}
@@ -107,9 +111,11 @@ export const PlanScreen: React.FC<{
           <ShoppingBag size={40} className="text-emerald-600" />
           <p className="text-lg font-bold">Aucun plan de salle pour l’instant</p>
           <p className="text-sm text-gray-500 max-w-sm">Les ventes se font au comptoir. La direction dessine la salle dans « Paramétrage caisse → Plan de salle ».</p>
-          <Btn variant="primary" size="lg" onClick={onCounter}>
-            <ShoppingBag size={20} /> Ouvrir le comptoir
-          </Btn>
+          {onCounter && (
+            <Btn variant="primary" size="lg" onClick={() => setCounterAsk(true)}>
+              <ShoppingBag size={20} /> Ouvrir le comptoir
+            </Btn>
+          )}
         </div>
       ) : (
         area && (
@@ -130,6 +136,8 @@ export const PlanScreen: React.FC<{
               const t = byId(id);
               if (t?.visit && t.accessible) onOpen(t.visit.id, { menu: true });
             }}
+            isElementActive={(el) => Boolean(onCounter) && counterEls.some((c) => c.id === el.id)}
+            onElement={() => setCounterAsk(true)}
           />
         )
       )}
@@ -143,19 +151,19 @@ export const PlanScreen: React.FC<{
               {STYLE[s].label}
             </span>
           ))}
-          <span className="text-gray-400">Appui long sur une table occupée : déplacer, fusionner, séparer…</span>
+          <span className="text-gray-400">
+            {onCounter && counterEls.length > 0 ? 'Touchez le comptoir pour une vente au comptoir. ' : ''}Appui long sur une table occupée : déplacer, fusionner, séparer…
+          </span>
         </div>
       )}
 
       {opening && <CoversModal table={opening} onClose={() => setOpening(null)} onOpened={(id) => { setOpening(null); onOpen(id, { justOpened: true }); }} />}
-      {searching && (
-        <TableSearch
-          tables={(floor?.tables ?? []).filter((t) => t.accessible)}
-          onClose={() => setSearching(false)}
+      {counterAsk && onCounter && (
+        <CounterChoice
+          onClose={() => setCounterAsk(false)}
           onPick={(t) => {
-            setSearching(false);
-            setAreaId(t.areaId);
-            tap(t);
+            setCounterAsk(false);
+            onCounter(t);
           }}
         />
       )}
@@ -196,34 +204,6 @@ const CoversModal: React.FC<{ table: LiveTable; onClose: () => void; onOpened: (
         </Btn>
       </div>
       <p className="text-xs text-gray-500">Capacité : {table.capacity} places.</p>
-    </Modal>
-  );
-};
-
-// Go to a table by its number (large plans).
-const TableSearch: React.FC<{ tables: LiveTable[]; onClose: () => void; onPick: (t: LiveTable) => void }> = ({ tables, onClose, onPick }) => {
-  const [q, setQ] = useState('');
-  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
-  const hits = q ? tables.filter((t) => norm(t.name) === norm(q) || norm(t.name).replace(/^t/, '') === norm(q) || norm(t.name).includes(norm(q))).slice(0, 8) : [];
-  const key = (k: string) => setQ((v) => (k === '⌫' ? v.slice(0, -1) : (v + k).slice(0, 6)));
-  return (
-    <Modal title="Aller à la table…" onClose={onClose}>
-      <p className="text-3xl font-bold text-center min-h-[44px] tracking-widest">{q || <span className="text-gray-300">N°</span>}</p>
-      <div className="grid grid-cols-3 gap-2">
-        {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'T', '0', '⌫'].map((k) => (
-          <button key={k} onClick={() => key(k)} className="min-h-[56px] rounded-xl border border-gray-200 bg-white text-xl font-bold active:bg-gray-100">
-            {k}
-          </button>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {hits.map((t) => (
-          <Btn key={t.id} variant="primary" onClick={() => onPick(t)}>
-            {t.name}
-          </Btn>
-        ))}
-        {q && hits.length === 0 && <p className="text-sm text-gray-500">Aucune table « {q} ».</p>}
-      </div>
     </Modal>
   );
 };

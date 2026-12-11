@@ -7,6 +7,7 @@ import { posApi, type LiveTable } from './api';
 import { useCashSession } from './CashSessionControls';
 import { FloorCanvas2D, type TableLook } from './floor/FloorCanvas2D';
 import { TableOrderOverlay } from './caisse/TableOrderOverlay';
+import { COUNTER_REQUEST_KEY, CounterChoice, counterElementsOf } from './caisse/CounterChoice';
 import { VisitPanel } from './VisitPanel';
 import { Btn, Card, cx, elapsed, Empty, ErrorNote, Field, inputCls, Loading, Modal, Money, PageHeader, time, useAction, useLoader, useNow } from './ui';
 
@@ -268,6 +269,19 @@ export const FloorPage: React.FC = () => {
     const t = data?.tables.find((x) => x.id === id);
     if (t) onTable(t);
   };
+  // The comptoir drawn on the plan opens the counter sale of the Caisse (people who sell only).
+  const [counterAsk, setCounterAsk] = useState(false);
+  const counterIds = new Set(counterElementsOf(elements).map((e) => e.id));
+  const onElement = hasPermission('pos:sell') ? (el: { id: string }) => counterIds.has(el.id) && setCounterAsk(true) : undefined;
+  const openCounter = (t: 'dine_in' | 'takeaway') => {
+    setCounterAsk(false);
+    try {
+      sessionStorage.setItem(COUNTER_REQUEST_KEY, t);
+    } catch {
+      /* the Caisse opens on its plan */
+    }
+    window.dispatchEvent(new CustomEvent('cn:open-pos', { detail: 'pos_register' }));
+  };
 
   return (
     <div className="space-y-4">
@@ -278,10 +292,11 @@ export const FloorPage: React.FC = () => {
         actions={(hasPermission('tables:handover') || hasPermission('tables:assign')) && <Btn onClick={() => setHandover(true)}><ArrowRightLeft size={16} /> Passer mes tables</Btn>}
       />
       <ErrorNote message={error ?? floor.error} />
+      {counterAsk && <CounterChoice onClose={() => setCounterAsk(false)} onPick={openCounter} />}
       {doneNotice && <p role="status" className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm">{doneNotice}</p>}
       {data && data.tables.some((t) => t.longOpen && t.accessible) && (
         <p className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-center gap-2">
-          <Clock size={16} /> Ouvertes depuis longtemps : {data.tables.filter((t) => t.longOpen && t.accessible).map((t) => t.name).join(', ')}. Vérifiez si elles doivent être libérées.
+          <Clock size={16} /> Sans nouvelle commande depuis longtemps : {data.tables.filter((t) => t.longOpen && t.accessible).map((t) => t.name).join(', ')}. Vérifiez si elles doivent être libérées.
         </p>
       )}
       {data && data.tables.length > 0 && data.tables.every((t) => !t.accessible) && (
@@ -346,10 +361,10 @@ export const FloorPage: React.FC = () => {
               <div className="relative">
                 {view === '3d' ? (
                   <Suspense fallback={<Loading />}>
-                    <FloorScene3D className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} />
+                    <FloorScene3D className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} onElement={onElement} />
                   </Suspense>
                 ) : (
-                  <FloorCanvas2D flat className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} />
+                  <FloorCanvas2D flat className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} onElement={onElement} isElementActive={(el) => Boolean(onElement) && counterIds.has(el.id)} />
                 )}
                 <div className="absolute left-2 top-2 flex rounded-lg bg-white/90 shadow border border-gray-200 overflow-hidden text-xs font-semibold">
                   {(['2d', '3d'] as const).map((v) => (

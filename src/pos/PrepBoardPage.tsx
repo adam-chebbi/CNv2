@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, BarChart3, HelpCircle, LogOut, Maximize, Menu, Minimize, MoreHorizontal, PackageX, ChefHat, Coffee, History, Layers, Moon, Printer, Sun, Volume2, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlertTriangle, BarChart3, BellOff, BellRing, HelpCircle, LogOut, Maximize, Menu, Minimize, MoreHorizontal, PackageX, ChefHat, Coffee, History, Layers, Moon, Printer, Sun, Timer, VolumeX, ZoomIn, ZoomOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { useFullscreen, useWakeLock } from './caisse/CaisseShell';
+import { isAlarming, type PrepAlert } from '../data/prepAlerts';
+import { playSound, ringDue, snoozeAlerts, unlockSound, useSoundState } from './alertSounds';
 import { apiGet } from '../api/client';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi, type PrepStatus } from './api';
@@ -26,6 +28,11 @@ interface BoardLine {
   targetMinutes: number | null;
   allergyNote: boolean;
   allergens: string[];
+  // Since when the line is in its state, and when its looping alarm starts (src/data/prepAlerts.ts).
+  statusSince?: string;
+  alertAt?: string;
+  expectedMinutes?: number;
+  alertReason?: PrepAlert['reason'];
 }
 interface BoardTicket {
   id: string;
@@ -48,31 +55,36 @@ const COLUMNS: { status: PrepStatus; title: string; next: PrepStatus; previous: 
 const DEFAULT_LATE = { kitchen: 20, bar: 10 };
 
 const PREFS_KEY = 'cn_kds_prefs';
-const readPrefs = (): { dark: boolean; scale: number; sound: boolean } => {
+const readPrefs = (): { dark: boolean; scale: number } => {
   try {
-    return { dark: false, scale: 1, sound: true, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
+    const { dark = false, scale = 1 } = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') as { dark?: boolean; scale?: number };
+    return { dark, scale };
   } catch {
-    return { dark: false, scale: 1, sound: true };
+    return { dark: false, scale: 1 };
   }
 };
 
-const tone = (pattern: number[], frequency: number) => {
-  try {
-    const ctx = new AudioContext();
-    let t = ctx.currentTime;
-    pattern.forEach((duration) => {
-      const osc = ctx.createOscillator();
-      osc.frequency.value = frequency;
-      osc.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + duration);
-      t += duration + 0.08;
-    });
-  } catch {
-    // audio unavailable: the board still updates
-  }
+const minutesSince = (iso: string | undefined, now: number) => (iso ? Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000)) : 0);
+const dur = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`);
+const ALARM_TEXT: Record<PrepAlert['reason'], (m: number) => string> = {
+  waiting: (m) => `attend depuis ${dur(m)} (à préparer)`,
+  slow: (m) => `en préparation depuis ${dur(m)}, plus que prévu`,
+  not_served: (m) => `prête depuis ${dur(m)}, pas servie`,
 };
-const SOUNDS = { added: () => tone([0.15], 880), urgent: () => tone([0.12, 0.12, 0.12], 1100), cancel: () => tone([0.25, 0.25], 440) };
+const lineAlarming = (l: BoardLine, now: number) => Boolean(l.alertAt) && isAlarming({ alertAt: l.alertAt! }, now);
+
+// Under each line: the expected time, the countdown while it is being made, how long it waits.
+const lineClock = (l: BoardLine, now: number): string | null => {
+  if (!l.statusSince) return null;
+  const expected = l.expectedMinutes ?? l.targetMinutes;
+  if (l.status === 'to_prepare') return expected ? `Prévu ${expected} min` : null;
+  if (l.status === 'in_progress' && expected) {
+    const left = Math.ceil((Date.parse(l.statusSince) + expected * 60_000 - now) / 60_000);
+    return left > 0 ? `Reste ${left} min sur ${expected}` : `Dépassé de ${dur(-left)} (prévu ${expected} min)`;
+  }
+  if (l.status === 'ready') return `Prête depuis ${dur(minutesSince(l.statusSince, now))}`;
+  return null;
+};
 
 const columnOf = (t: BoardTicket): PrepStatus => {
   const statuses = t.lines.map((l) => l.status);
@@ -116,7 +128,8 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
   }, [lastMove]);
   const known = useRef<{ ids: Set<string>; cancels: Set<string> } | null>(null);
   const { error, run } = useAction();
-  const now = useNow(15_000);
+  const now = useNow(5_000);
+  const sound = useSoundState();
   usePosEvents(['prep.changed'], () => void board.reload(), 10_000);
 
   const setPrefs = (p: Partial<typeof prefs>) => {
@@ -133,20 +146,33 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
   // Visual order: column by column, as the cook reads the screen.
   const ordered = useMemo(() => COLUMNS.flatMap((c) => tickets.filter((t) => columnOf(t) === c.status)), [tickets]);
 
-  // Distinct sounds: new dispatch, urgent dispatch, new cancellation request.
+  // Distinct sounds: new dispatch (once), urgent dispatch, new cancellation request.
   useEffect(() => {
     if (!board.data) return;
     const ids = new Set(tickets.map((t) => t.id));
     const cancels = new Set(tickets.flatMap((t) => t.lines.filter((l) => l.cancellationRequested).map((l) => l.id)));
-    if (known.current && prefs.sound) {
+    if (known.current) {
       const added = tickets.filter((t) => !known.current!.ids.has(t.id));
-      if (added.some((t) => t.urgent)) SOUNDS.urgent();
-      else if (added.length) SOUNDS.added();
-      if ([...cancels].some((id) => !known.current!.cancels.has(id))) SOUNDS.cancel();
+      if (added.some((t) => t.urgent)) playSound('urgent_prep');
+      else if (added.length) playSound('new_prep');
+      if ([...cancels].some((id) => !known.current!.cancels.has(id))) window.setTimeout(() => playSound('cancel'), 900);
     }
     known.current = { ids, cancels };
     if (selected && !ids.has(selected)) setSelected(null);
   }, [board.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Late lines: the alarm loops until each one changes state (« Couper 2 min » only snoozes it).
+  const alarms = useMemo(
+    () => tickets.flatMap((t) => t.lines.filter((l) => lineAlarming(l, now)).map((l) => ({ ticket: t, line: l }))),
+    [tickets, now]
+  );
+  useEffect(() => {
+    if (alarms.length === 0) return;
+    const ring = () => ringDue('prep', [{ id: `prep-alarm:${destination}`, sound: 'alarm', repeatMs: 4000 }], ['alarm']);
+    ring();
+    const t = window.setInterval(ring, 1000);
+    return () => window.clearInterval(t);
+  }, [alarms.length > 0, destination]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const move = useCallback(
     (ticket: BoardTicket, direction: 'next' | 'previous') =>
@@ -221,6 +247,7 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
   const card = (t: BoardTicket, col: (typeof COLUMNS)[number]) => {
     const late = col.status === 'ready' ? 'ok' : lateness(t, now, defaultLate);
     const allergy = t.lines.some((l) => l.allergyNote || l.allergens.length > 0);
+    const ringing = t.lines.some((l) => lineAlarming(l, now));
     return (
       <article
         key={t.id}
@@ -228,7 +255,7 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
         className={cx(
           'rounded-2xl border-2 p-3 space-y-2 shadow-sm break-inside-avoid',
           dark ? 'bg-gray-900' : 'bg-white',
-          late === 'late' ? 'border-red-500' : late === 'warn' ? 'border-orange-400' : dark ? 'border-gray-700' : 'border-gray-200',
+          ringing ? cx('border-red-600 ring-4 ring-red-500/40', dark ? 'bg-red-950' : 'bg-red-50') : late === 'late' ? 'border-red-500' : late === 'warn' ? 'border-orange-400' : dark ? 'border-gray-700' : 'border-gray-200',
           t.urgent && 'ring-4 ring-red-500/60',
           selected === t.id && 'outline outline-4 outline-sky-400'
         )}
@@ -258,6 +285,11 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
                   {l.extras.length > 0 && <span className="block text-sm opacity-80">+ {l.extras.join(', ')}</span>}
                   {l.instruction && <span className={cx('flex items-start gap-1 text-sm font-bold', l.allergyNote ? 'text-red-500' : 'text-orange-500')}><AlertTriangle size={14} className="shrink-0 mt-0.5" /> {l.instruction}</span>}
                   {l.allergens.length > 0 && <span className="block text-xs text-red-500">Contient : {l.allergens.join(', ')}</span>}
+                  {lineAlarming(l, now) && l.alertReason ? (
+                    <span className="flex items-center gap-1 text-sm font-bold text-red-600"><BellRing size={14} className="shrink-0 animate-pulse" /> {ALARM_TEXT[l.alertReason](minutesSince(l.statusSince, now))}</span>
+                  ) : (
+                    lineClock(l, now) && <span className="flex items-center gap-1 text-xs opacity-70"><Timer size={12} className="shrink-0" /> {lineClock(l, now)}</span>
+                  )}
                   {l.cancellationRequested && <span className="block"><Badge tone="red">ANNULATION DEMANDÉE</Badge></span>}
                 </button>
               </li>
@@ -302,9 +334,15 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
         <p className="hidden lg:block text-sm opacity-70 ml-1">{inWork} en cours · touchez une ligne ou un bouton pour avancer</p>
         <span className="flex-1" />
         <button onClick={() => setPanel('stock')} className={chip} title="Produits en rupture"><PackageX size={16} /><span className="hidden sm:inline">Rupture</span></button>
-        <button onClick={() => setPrefs({ sound: !prefs.sound })} className={chip} aria-label={prefs.sound ? 'Couper le son' : 'Activer le son'} title={prefs.sound ? 'Couper le son' : 'Activer le son'}>
-          {prefs.sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
-        </button>
+        {sound.blocked ? (
+          <button onClick={() => void unlockSound()} className={cx(chip, 'border-amber-300 bg-amber-50 text-amber-800')} title="Le navigateur bloque le son des alertes">
+            <VolumeX size={16} /><span className="hidden sm:inline">Activer le son</span>
+          </button>
+        ) : (
+          <button onClick={() => snoozeAlerts(2)} disabled={sound.snoozeLeft > 0} className={chip} title="Couper le son 2 minutes (les alertes restent affichées)">
+            <BellOff size={16} /><span className="hidden sm:inline">{sound.snoozeLeft > 0 ? `Coupé ${Math.ceil(sound.snoozeLeft / 1000)} s` : 'Couper 2 min'}</span>
+          </button>
+        )}
         <div className="relative">
           <button onClick={() => setTools(!tools)} className={chip} aria-label="Plus d’outils" aria-expanded={tools}><MoreHorizontal size={16} /></button>
           {tools && (
@@ -328,6 +366,16 @@ const PrepBoardScreen: React.FC<{ destination: 'kitchen' | 'bar' }> = ({ destina
         </button>
       </header>
 
+      {alarms.length > 0 && (
+        <div role="alert" className="shrink-0 flex items-center gap-2 px-3 py-2 bg-red-600 text-white" style={{ fontSize: '1rem' }}>
+          <BellRing size={18} className="shrink-0 animate-pulse" />
+          <p className="flex-1 min-w-0 text-sm font-semibold leading-tight">
+            {alarms.length} alerte{alarms.length > 1 ? 's' : ''} :{' '}
+            {alarms.slice(0, 3).map(({ ticket, line }) => `${ticket.pickupNumber ? `Retrait n°${ticket.pickupNumber}` : ticket.label} — ${line.name} ${ALARM_TEXT[line.alertReason ?? 'waiting'](minutesSince(line.statusSince, now))}`).join(' · ')}
+            {alarms.length > 3 ? ` · +${alarms.length - 3}` : ''}
+          </p>
+        </div>
+      )}
       <div className="shrink-0 empty:hidden px-3 pt-2 space-y-2" style={{ fontSize: '1rem' }}>
         <PrintStatusBanner />
         <ErrorNote message={error ?? board.error} />

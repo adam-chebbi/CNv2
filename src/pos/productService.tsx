@@ -102,10 +102,12 @@ export const ProductServicePanel: React.FC<{ articleId: string }> = ({ articleId
             <option value="none">Servi direct</option>
           </select>
         </Field>
-        <Field label="Temps de préparation cible (min)">
+        <Field label="Temps de préparation prévu (min)">
           <input
             className={inputCls}
             inputMode="numeric"
+            placeholder="Vide : délai du poste"
+            title="Compte à rebours et alarme sur l’écran cuisine ou bar. Vide : le délai par défaut du poste (Règles)."
             defaultValue={article.prepTargetMinutes ?? ''}
             onBlur={(e) => {
               const v = e.target.value.trim() ? Number(e.target.value.replace(/\D/g, '')) : null;

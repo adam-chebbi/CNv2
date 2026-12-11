@@ -203,13 +203,13 @@ const MANAGEMENT_RIGHTS = [
   'hr:view', 'stock:view', 'purchases:view', 'expenses:view', 'products:manage', 'sales:view', 'insights:view', 'activity_log:view',
 ];
 
-/** A till or kitchen/bar account (Caisse, Cuisine, Bar): it works on its station and never sees the back office. */
+/** A till, waiter or kitchen/bar account (Caisse, Serveur, Cuisine, Bar): it works on its station and never sees the back office. */
 export const isStationOnly = (hasPermission: (k: string) => boolean): boolean =>
-  (hasPermission('pos:sell') || hasPermission('prep:kitchen') || hasPermission('prep:bar')) && !MANAGEMENT_RIGHTS.some(hasPermission);
+  (hasPermission('pos:sell') || hasPermission('orders:take') || hasPermission('prep:kitchen') || hasPermission('prep:bar')) && !MANAGEMENT_RIGHTS.some(hasPermission);
 
-/** The station screen of such an account: the Caisse, or its preparation board. */
+/** The station screen of such an account: the Caisse (the waiter has the same screen), or its preparation board. */
 export const stationHome = (hasPermission: (k: string) => boolean): string =>
-  hasPermission('pos:sell') ? POS_PAGES.register.id : hasPermission('prep:kitchen') ? POS_PAGES.kitchen.id : POS_PAGES.bar.id;
+  hasPermission('pos:sell') || hasPermission('orders:take') ? POS_PAGES.register.id : hasPermission('prep:kitchen') ? POS_PAGES.kitchen.id : POS_PAGES.bar.id;
 
 /** The section and tab of the open screen, matched on (tab, sub) — or on the tab alone. */
 export const locate = (tab: string, sub: string, sections: NavSection[] = NAV_SECTIONS): { section: NavSection; tab: NavTab } | null => {

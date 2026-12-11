@@ -998,6 +998,8 @@ const applyCaisseUpgrades = (db: Db): void => {
   addColumn(db, 'pos_order_lines', 'offered_by', 'offered_by TEXT');
   addColumn(db, 'pos_order_lines', 'offered_at', 'offered_at TEXT');
   addColumn(db, 'pos_order_lines', 'offer_reason', 'offer_reason TEXT');
+  // Since when the line is in its preparation state (kitchen and bar alarms, src/data/prepAlerts.ts).
+  addColumn(db, 'pos_order_lines', 'prep_status_at', 'prep_status_at TEXT');
   // Why the guest called: water, sugar, napkins, bill in cash / by card…
   addColumn(db, 'service_requests', 'reason', 'reason TEXT');
   addColumn(db, 'table_calls', 'reason', 'reason TEXT');

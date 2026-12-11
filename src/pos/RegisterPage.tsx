@@ -1,11 +1,13 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { CheckCircle2, Store } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
 import { setReceiptIdentityProvider } from '../data/receipts';
 import type { DiscountRule } from '../data/pricing';
 import { usePosEvents } from '../hooks/usePosEvents';
 import { posApi } from './api';
 import { CaisseShell, type CaissePlace } from './caisse/CaisseShell';
 import { OrderScreen, type OrderTarget } from './caisse/OrderScreen';
+import { COUNTER_REQUEST_KEY, CounterChoice } from './caisse/CounterChoice';
 import { PlanScreen } from './caisse/PlanScreen';
 import { OpenSessionForm, SessionBar, useCashSession } from './CashSessionControls';
 import { OfflineBanner } from './OfflineRegister';
@@ -17,10 +19,14 @@ import { Card, ErrorNote, Loading, Modal, useLoader } from './ui';
 const TicketsPage = lazy(() => import('./TicketsPage').then((m) => ({ default: m.TicketsPage })));
 
 // La Caisse (plan "Café Noir — Caisse implementation plan"): full screen, opens on the floor plan.
-// A table opens its order screen; "Comptoir" opens a takeaway sale. Flow 1: no cash session →
-// open it first.
+// A table opens its order screen; the comptoir on the plan opens a counter sale. Flow 1: no cash
+// session → open it first.
+// The waiter has the same screen with his rights: his tables only (the server filters them), he
+// sends orders but neither sells at the counter nor collects, so no cash session is asked.
 
 export const RegisterPage: React.FC = () => {
+  const { hasPermission } = useAuth();
+  const canSell = hasPermission('pos:sell');
   const cash = useCashSession();
   const catalog = useLoader(() => withCache('catalog', () => posApi.catalog()), []);
   const discounts = useLoader(() => withCache('discounts', () => posApi.discounts()), []);
@@ -47,6 +53,20 @@ export const RegisterPage: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [sessionPanel, setSessionPanel] = useState(false);
   const [ticketsOpen, setTicketsOpen] = useState(false);
+  const [counterAsk, setCounterAsk] = useState(false);
+  const openCounter = (serviceType?: 'dine_in' | 'takeaway') => {
+    setTicketsOpen(false);
+    setTarget({ kind: 'counter', serviceType });
+  };
+  useEffect(() => {
+    try {
+      const wanted = sessionStorage.getItem(COUNTER_REQUEST_KEY);
+      sessionStorage.removeItem(COUNTER_REQUEST_KEY);
+      if (canSell && (wanted === 'dine_in' || wanted === 'takeaway')) openCounter(wanted);
+    } catch {
+      /* not available */
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   usePosEvents(['catalog.changed'], () => {
     void catalog.reload();
@@ -80,7 +100,7 @@ export const RegisterPage: React.FC = () => {
   // F3: comptoir from anywhere in the Caisse.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'F3' && !document.querySelector('[role="dialog"]')) {
+      if (e.key === 'F3' && canSell && !document.querySelector('[role="dialog"]')) {
         e.preventDefault();
         setTicketsOpen(false);
         setTarget({ kind: 'counter' });
@@ -90,7 +110,7 @@ export const RegisterPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const session = cash.session;
+  const session = canSell ? cash.session : null;
   const back = (message?: string) => {
     if ((window.history.state as { caisseOrder?: boolean } | null)?.caisseOrder) window.history.back();
     setTargetState(null);
@@ -103,7 +123,7 @@ export const RegisterPage: React.FC = () => {
   const onPlace = (p: CaissePlace) => {
     if (p === 'tickets') return setTicketsOpen(true);
     setTicketsOpen(false);
-    if (p === 'counter') setTarget({ kind: 'counter' });
+    if (p === 'counter') setCounterAsk(true);
     else if (target) back();
   };
 
@@ -118,8 +138,8 @@ export const RegisterPage: React.FC = () => {
         </div>
       </div>
     );
-  else if (cash.loading || catalog.loading) content = <Loading />;
-  else if (!session)
+  else if ((canSell && cash.loading) || catalog.loading) content = <Loading />;
+  else if (canSell && !session)
     content = (
       <div className="flex-1 min-h-0 overflow-y-auto p-4 flex items-start justify-center">
         <Card title="Ouverture de la caisse" className="w-full max-w-lg mt-6">
@@ -150,12 +170,12 @@ export const RegisterPage: React.FC = () => {
         assets={[]}
         error={floor.error}
         onOpen={(visitId, opts) => setTarget({ kind: 'table', visitId, ...opts })}
-        onCounter={() => setTarget({ kind: 'counter' })}
+        onCounter={canSell ? (t) => openCounter(t) : undefined}
       />
     );
 
   return (
-    <CaisseShell session={session} onSession={() => setSessionPanel(true)} place={place} onPlace={onPlace}>
+    <CaisseShell session={session} onSession={canSell ? () => setSessionPanel(true) : undefined} place={place} onPlace={onPlace}>
       <div className="shrink-0 empty:hidden">
         <OfflineBanner />
         <PrintStatusBanner />
@@ -165,6 +185,15 @@ export const RegisterPage: React.FC = () => {
         <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 rounded-2xl bg-gray-900 text-white px-5 py-3 text-sm font-semibold shadow-xl flex items-center gap-2" role="status">
           <CheckCircle2 size={18} className="text-emerald-400" /> {toast}
         </div>
+      )}
+      {counterAsk && (
+        <CounterChoice
+          onClose={() => setCounterAsk(false)}
+          onPick={(t) => {
+            setCounterAsk(false);
+            openCounter(t);
+          }}
+        />
       )}
       {sessionPanel && (
         <Modal title="Session de caisse" onClose={() => setSessionPanel(false)} wide>

@@ -180,7 +180,7 @@ export default function App() {
   };
   // The Caisse covers the whole screen: Alt+M (or its menu button) goes back to the back office.
   const { hasPermission: canAccess } = useAuth();
-  const registerMode = activeTab === 'pos' && (activeSubItem === 'pos_register' || (!activeSubItem && canAccess('pos:sell')));
+  const registerMode = activeTab === 'pos' && (activeSubItem === 'pos_register' || (!activeSubItem && (canAccess('pos:sell') || canAccess('orders:take'))));
   // The full-screen Caisse asks for the menu (its ☰ button) or another screen (notifications).
   useEffect(() => {
     const openMenu = () => {
@@ -279,7 +279,7 @@ export default function App() {
     if (landed.current || !user) return;
     landed.current = true;
     if (activeTab === 'dashboard' && !hasPermission('dashboard:view')) {
-      const hub = hasPermission('pos:sell') ? 'pos_register' : hasPermission('floor:view') ? 'pos_room' : hasPermission('prep:kitchen') || hasPermission('prep:bar') ? 'pos_prep' : null;
+      const hub = hasPermission('pos:sell') || hasPermission('orders:take') ? 'pos_register' : hasPermission('floor:view') ? 'pos_room' : hasPermission('prep:kitchen') || hasPermission('prep:bar') ? 'pos_prep' : null;
       if (hub) {
         setActiveTab('pos');
         setActiveSubItem(hub);

@@ -10,6 +10,8 @@ import { assignedTableIds, canSeeAllTables, hasPermission } from '../lib/posAcce
 import type { PricedExtra, PricedVariant } from '../../src/data/pricing.js';
 import type { PrepStatus } from '../lib/posService.js';
 import { looksLikeAllergyNote } from '../../src/data/receipts.js';
+import { prepAlertOf, type PrepAlertStatus } from '../../src/data/prepAlerts.js';
+import { rule } from '../lib/rules.js';
 
 const allergensOf = (articleId: string): string[] =>
   (db.prepare("SELECT allergen FROM product_allergens WHERE article_id = ? AND state = 'contains'").all(articleId) as { allergen: string }[]).map((a) => a.allergen);
@@ -42,6 +44,7 @@ interface BoardLineRow {
   sent_to_prep_at: string;
   prep_started_at: string | null;
   ready_at: string | null;
+  prep_status_at: string | null;
   label: string;
   order_number: number;
   sent_at: string;
@@ -60,7 +63,7 @@ prepRouter.get('/prep/:destination', requireAnyPermission('prep:kitchen', 'prep:
   const rows = db
     .prepare(
       `SELECT l.id, l.order_id, l.prep_ticket_id, l.display_name, l.quantity, l.variant_json, l.extras_json, l.instruction, l.prep_status,
-              l.responsible_waiter_name, l.sent_to_prep_at, l.prep_started_at, l.ready_at, t.label, o.order_number, t.sent_at,
+              l.responsible_waiter_name, l.sent_to_prep_at, l.prep_started_at, l.ready_at, l.prep_status_at, t.label, o.order_number, t.sent_at,
               o.priority, o.pickup_number, l.article_id, a.prep_target_minutes
        FROM pos_order_lines l JOIN prep_tickets t ON t.id = l.prep_ticket_id JOIN pos_orders o ON o.id = l.order_id
        LEFT JOIN catalog_articles a ON a.id = l.article_id
@@ -75,6 +78,11 @@ prepRouter.get('/prep/:destination', requireAnyPermission('prep:kitchen', 'prep:
     (db.prepare("SELECT target_id FROM cancellation_requests WHERE status = 'pending' AND target_type = 'line'").all() as { target_id: string }[]).map((r) => r.target_id)
   );
 
+  const alertRules = {
+    waitMinutes: rule<number>('prep_wait_alert_minutes'),
+    readyMinutes: rule<number>('prep_ready_alert_minutes'),
+    stationDefaultMinutes: rule<number>(destination === 'kitchen' ? 'prep_late_kitchen' : 'prep_late_bar'),
+  };
   const tickets = new Map<string, { id: string; label: string; orderNumber: number; pickupNumber: number | null; sentAt: string; waiter: string | null; urgent: boolean; lines: unknown[] }>();
   rows.forEach((r) => {
     if (!tickets.has(r.prep_ticket_id)) {
@@ -93,6 +101,12 @@ prepRouter.get('/prep/:destination', requireAnyPermission('prep:kitchen', 'prep:
       readyAt: r.ready_at,
       cancellationRequested: flagged.has(r.id),
       targetMinutes: r.prep_target_minutes,
+      // Since when the line is in its state, and when its looping alarm starts (src/data/prepAlerts.ts).
+      ...(() => {
+        const since = r.prep_status_at ?? (r.prep_status === 'ready' ? r.ready_at : r.prep_status === 'in_progress' ? r.prep_started_at : null) ?? r.sent_to_prep_at ?? r.sent_at;
+        const a = prepAlertOf({ status: r.prep_status as PrepAlertStatus, since, targetMinutes: r.prep_target_minutes }, alertRules);
+        return { statusSince: since, alertAt: a.alertAt, expectedMinutes: a.expectedMinutes, alertReason: a.reason };
+      })(),
       // Allergy warning: the instruction mentions one, or the product contains a declared allergen.
       allergyNote: looksLikeAllergyNote(r.instruction),
       allergens: allergensOf(r.article_id),
@@ -117,8 +131,8 @@ const updateLines = (lineIds: string[], to: PrepStatus, actor: { id: string; ful
     if (!line || line.prep_status === 'none' || line.prep_status === to) return;
     if (!isAllowedPrepTransition(line.prep_status, to)) return;
     const stamp = STAMP[to];
-    db.prepare(`UPDATE pos_order_lines SET prep_status = ?${stamp ? `, ${stamp} = COALESCE(${stamp}, ?)` : ''} WHERE id = ?`).run(
-      ...(stamp ? [to, now, line.id] : [to, line.id])
+    db.prepare(`UPDATE pos_order_lines SET prep_status = ?, prep_status_at = ?${stamp ? `, ${stamp} = COALESCE(${stamp}, ?)` : ''} WHERE id = ?`).run(
+      ...(stamp ? [to, now, now, line.id] : [to, now, line.id])
     );
     changed += 1;
   });

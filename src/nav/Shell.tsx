@@ -332,7 +332,7 @@ export const StationShell: React.FC<{ tab: string; sub: string; go: Go; children
     .filter((s) => s.tabs.length > 0);
   const here = locate(tab, sub, sections);
   const isMenu = tab === HOME_TAB || tab === 'dashboard';
-  const backLabel = hasPermission('pos:sell') ? 'Retour à la caisse' : 'Retour à l’écran';
+  const backLabel = hasPermission('pos:sell') ? 'Retour à la caisse' : hasPermission('orders:take') ? 'Retour au plan de salle' : 'Retour à l’écran';
   const iconBtn = 'w-11 h-11 shrink-0 rounded-xl border border-gray-200 bg-white flex items-center justify-center text-gray-700 hover:bg-gray-100 cursor-pointer';
   return (
     <div className="h-[100dvh] flex flex-col bg-cn-bg text-gray-800 overflow-hidden">
@@ -340,7 +340,7 @@ export const StationShell: React.FC<{ tab: string; sub: string; go: Go; children
         <div className="flex items-center gap-2 min-h-[56px]">
           <button
             onClick={() => go('pos', home)}
-            className="inline-flex items-center gap-2 min-h-[44px] px-3 rounded-xl bg-cn-primary text-cn-ink text-sm font-bold hover:bg-cn-primary-hover cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-3 rounded-xl bg-cn-primary text-cn-ink text-sm font-bold hover:bg-cn-primary-hover cursor-pointer"
           >
             <ArrowLeft size={18} /> <span className="hidden sm:inline">{backLabel}</span>
           </button>

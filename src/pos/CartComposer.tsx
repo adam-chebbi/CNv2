@@ -254,7 +254,7 @@ export const ProductGrid: React.FC<{
       )}
       <div className={cx(fill && 'flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain -mx-1 px-1 pb-2')}>
         {visible.length === 0 && <p className="text-sm text-gray-400 text-center py-10">Aucun produit ne correspond.</p>}
-        <div className={cx('grid gap-2', fill ? 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))]' : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4')}>
+        <div className={cx('grid gap-2', fill ? 'grid-cols-[repeat(auto-fill,minmax(100px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))]' : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4')}>
           {visible.map((a) => {
             const inTicket = counts?.get(a.id) ?? 0;
             const off = a.availability !== 'available';
@@ -271,12 +271,12 @@ export const ProductGrid: React.FC<{
                 }}
                 className={cx(
                   'relative rounded-xl border text-left transition active:scale-[0.97] overflow-hidden flex flex-col',
-                  fill ? 'min-h-[128px]' : 'min-h-[84px] p-3',
+                  fill ? 'min-h-[104px] sm:min-h-[128px]' : 'min-h-[84px] p-3',
                   off ? 'border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed' : inTicket ? 'border-emerald-500 ring-1 ring-emerald-500 bg-white' : 'border-gray-200 bg-white hover:border-emerald-400'
                 )}
               >
                 {fill && (
-                  <span className="block h-[72px] lg:h-20 w-full shrink-0 overflow-hidden" style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
+                  <span className="block h-14 sm:h-[72px] lg:h-20 w-full shrink-0 overflow-hidden" style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
                     {a.imageUrl ? (
                       <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('w-full h-full object-cover', off && 'grayscale opacity-60')} />
                     ) : (

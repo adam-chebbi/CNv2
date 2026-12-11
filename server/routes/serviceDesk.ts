@@ -6,7 +6,9 @@ import { asyncHandler, ApiError, notFound } from '../middleware/errors.js';
 import { requireAnyPermission, requireAuth, requirePermission } from '../middleware/auth.js';
 import { recordActivity } from '../lib/activity.js';
 import { emitPosEvent } from '../lib/events.js';
-import { assertTableAccess, assignedTableIds, canSeeAllTables, hasPermission } from '../lib/posAccess.js';
+import { assertTableAccess, assignedTableIds, canSeeAllTables, currentWaiterOfTable, hasPermission } from '../lib/posAccess.js';
+import { idleVisits } from '../lib/serviceAlerts.js';
+import { rule } from '../lib/rules.js';
 import {
   actorOf,
   getOrderRow,
@@ -437,12 +439,27 @@ serviceDeskRouter.get('/actions', requireAnyPermission('actions:view'), asyncHan
 // on the person's tables, and the decision on their own cancellation requests. Derived from the live
 // state, so an item disappears by itself once handled. Also the count of actions to handle, shown
 // as a badge in the top bar on every screen.
-serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
-  const user = req.user!;
+//
+// `sound` says whether the item rings for this person (the screens repeat it until it is handled):
+// - ready, waiter call, bill: the waiter of the table; someone who sees every table (the till)
+//   rings only for a table nobody is in charge of;
+// - QR order to validate: the waiter of the table and the till;
+// - table without a new order for hours: the till.
+type NotificationKind = 'qr_order' | 'ready' | 'call_waiter' | 'bill' | 'cancel_approved' | 'cancel_rejected' | 'idle_table';
+export const myNotifications = (user: AuthedUser) => {
   const seeAll = canSeeAllTables(user);
   const mine = assignedTableIds(user.id);
   const isMine = (tableId: string | null, waiterId: string | null) => seeAll || waiterId === user.id || (tableId !== null && mine.has(tableId));
-  const items: { id: string; kind: 'qr_order' | 'ready' | 'call_waiter' | 'bill' | 'cancel_approved' | 'cancel_rejected'; tableName: string | null; text: string; at: string }[] = [];
+  const waiterOf = new Map<string, string | null>();
+  const inCharge = (tableId: string | null, waiterId: string | null): boolean => {
+    if (waiterId === user.id || (tableId !== null && mine.has(tableId))) return true;
+    if (!seeAll || waiterId) return false;
+    if (tableId === null) return true;
+    if (!waiterOf.has(tableId)) waiterOf.set(tableId, currentWaiterOfTable(tableId)?.id ?? null);
+    return waiterOf.get(tableId) === null;
+  };
+  const isTill = hasPermission(user, 'pos:sell') || hasPermission(user, 'orders:validate');
+  const items: { id: string; kind: NotificationKind; tableName: string | null; text: string; at: string; sound: boolean }[] = [];
 
   // New orders sent from a table's QR code, waiting for a member of staff to validate them.
   if (hasPermission(user, 'floor:view') || hasPermission(user, 'orders:take') || hasPermission(user, 'orders:validate')) {
@@ -454,7 +471,7 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
       )
       .all() as { id: string; order_number: number; created_at: string; sent_total_mil: number; table_id: string; primary_waiter_id: string | null; table_name: string }[];
     qrOrders.filter((o) => isMine(o.table_id, o.primary_waiter_id)).forEach((o) =>
-      items.push({ id: `qr:${o.id}`, kind: 'qr_order', tableName: o.table_name, at: o.created_at, text: `Nouvelle commande QR n°${o.order_number} — ${formatDt(o.sent_total_mil)}` })
+      items.push({ id: `qr:${o.id}`, kind: 'qr_order', tableName: o.table_name, at: o.created_at, text: `Nouvelle commande QR n°${o.order_number} — ${formatDt(o.sent_total_mil)}`, sound: isTill || inCharge(o.table_id, o.primary_waiter_id) })
     );
   }
 
@@ -468,7 +485,7 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
       )
       .all() as { id: string; display_name: string; quantity: number; ready_at: string; table_id: string | null; primary_waiter_id: string | null; table_name: string | null }[];
     ready.filter((r) => isMine(r.table_id, r.primary_waiter_id)).forEach((r) =>
-      items.push({ id: `ready:${r.id}`, kind: 'ready', tableName: r.table_name, text: `${r.quantity} × ${r.display_name} prêt à servir`, at: r.ready_at })
+      items.push({ id: `ready:${r.id}`, kind: 'ready', tableName: r.table_name, text: `${r.quantity} × ${r.display_name} prêt à servir`, at: r.ready_at, sound: inCharge(r.table_id, r.primary_waiter_id) })
     );
     const calls = db
       .prepare(
@@ -482,12 +499,13 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
       .all() as { id: string; created_at: string; press_count: number; reason: string | null; table_id: string; table_name: string }[];
     tableCalls.filter((c) => isMine(c.table_id, null)).forEach((c) =>
       // The press count is part of the id, so pressing the button again rings again.
-      items.push({ id: `tc:${c.id}:${c.press_count}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.reason ? ` : ${reasonLabel(c.reason)}` : '') + (c.press_count > 1 ? ` (${c.press_count} fois)` : '') })
+      items.push({ id: `tc:${c.id}:${c.press_count}`, kind: 'call_waiter', tableName: c.table_name, at: c.created_at, text: 'Appel serveur — client sans code' + (c.reason ? ` : ${reasonLabel(c.reason)}` : '') + (c.press_count > 1 ? ` (${c.press_count} fois)` : ''), sound: inCharge(c.table_id, null) })
     );
     calls.filter((c) => isMine(c.table_id, c.primary_waiter_id)).forEach((c) =>
       items.push({
         id: `sr:${c.id}:${c.press_count}`, kind: c.type, tableName: c.table_name, at: c.created_at,
         text: (c.type === 'bill' ? 'Addition demandée' : 'Appel serveur') + (c.reason ? ` : ${reasonLabel(c.reason)}` : '') + (c.press_count > 1 ? ` (${c.press_count} fois)` : ''),
+        sound: inCharge(c.table_id, c.primary_waiter_id),
       })
     );
   }
@@ -504,11 +522,24 @@ serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
     items.push({
       id: `cancel:${c.id}`, kind: c.status === 'approved' ? 'cancel_approved' : 'cancel_rejected', tableName: c.table_name, at: c.decided_at,
       text: `Annulation ${c.status === 'approved' ? 'acceptée' : 'refusée'} : ${c.description}${c.decided_by ? ` (${c.decided_by})` : ''}${c.decision_note ? ` — ${c.decision_note}` : ''}`,
+      sound: true,
     })
   );
 
-  res.json({
+  // The till: occupied tables with no new order for hours (rule table_open_alert_hours).
+  if (hasPermission(user, 'pos:sell')) {
+    const hours = rule<number>('table_open_alert_hours');
+    idleVisits().filter((v) => isMine(v.tableId, null)).forEach((v) =>
+      items.push({ id: `idle:${v.id}`, kind: 'idle_table', tableName: v.tableName, at: v.idleSince, text: `Aucune nouvelle commande depuis plus de ${hours} h — la table est-elle encore occupée ?`, sound: true })
+    );
+  }
+
+  return {
     items: items.sort((x, y) => y.at.localeCompare(x.at)),
     actionsCount: hasPermission(user, 'actions:view') ? actionsFor(user).length : null,
-  });
+  };
+};
+
+serviceDeskRouter.get('/my-notifications', asyncHandler((req, res) => {
+  res.json(myNotifications(req.user!));
 }));

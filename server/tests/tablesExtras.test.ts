@@ -86,9 +86,16 @@ test('handover of a single occupied table, without the whole section', async () 
   assert.equal(floorSami.body.tables.find((t: { name: string }) => t.name === 'T1').accessible, false);
 });
 
-test('a table open longer than the rule is flagged on the plan and in the actions; the Gérant changes the delay', async () => {
+test('a table without a new order for longer than the rule is flagged on the plan and in the actions; the Gérant changes the delay', async () => {
   const visit = ctx.db.prepare("SELECT id FROM visits WHERE table_id = ? AND status = 'open'").get(tables[1]) as { id: string };
-  ctx.db.prepare('UPDATE visits SET opened_at = ? WHERE id = ?').run(new Date(Date.now() - 5 * 3600_000).toISOString(), visit.id);
+  const old = new Date(Date.now() - 5 * 3600_000).toISOString();
+  ctx.db.prepare('UPDATE visits SET opened_at = ? WHERE id = ?').run(old, visit.id);
+  // Open for 5 h but its last order is recent: still busy, not flagged.
+  const recent = ctx.db.prepare('SELECT COUNT(*) AS n FROM pos_orders WHERE visit_id = ?').get(visit.id) as { n: number };
+  if (recent.n > 0) {
+    assert.equal((await boss.get('/api/pos/floor')).body.tables.find((t: { id: string }) => t.id === tables[1]).longOpen, false);
+    ctx.db.prepare('UPDATE pos_orders SET created_at = ? WHERE visit_id = ?').run(old, visit.id);
+  }
   const floor = await boss.get('/api/pos/floor');
   assert.equal(floor.body.tables.find((t: { id: string }) => t.id === tables[1]).longOpen, true);
   const actions = await boss.get('/api/pos/actions');

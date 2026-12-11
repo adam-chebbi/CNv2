@@ -26,7 +26,7 @@ export interface PosHub {
 }
 
 export const POS_PAGES = {
-  register: { id: 'pos_register', label: 'Caisse', permission: 'pos:sell', component: page(() => import('./RegisterPage'), 'RegisterPage') },
+  register: { id: 'pos_register', label: 'Caisse', permission: ['pos:sell', 'orders:take'], component: page(() => import('./RegisterPage'), 'RegisterPage') },
   floor: { id: 'pos_floor', label: 'Plan de salle', permission: 'floor:view', component: page(() => import('./FloorPage'), 'FloorPage') },
   actions: { id: 'pos_actions', label: 'Actions à traiter', permission: 'actions:view', component: page(() => import('./ActionsPage'), 'ActionsPage') },
   reservations: { id: 'pos_reservations', label: 'Réservations', permission: 'reservations:view', component: page(() => import('./ReservationsPage'), 'ReservationsPage') },
@@ -200,7 +200,7 @@ const HelpPanel: React.FC<{ id: string; title: string; onClose: () => void }> = 
             <h2 className="text-lg font-bold text-gray-900">{title}</h2>
             <p className="text-sm text-gray-600 mt-1">{h.goal}</p>
           </div>
-          <button onClick={close} aria-label="Fermer l'aide" className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-gray-100"><X size={18} /></button>
+          <button onClick={close} aria-label="Fermer l'aide" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-gray-100"><X size={18} /></button>
         </div>
         <ol className="space-y-3">
           {h.steps.map((step, i) => (

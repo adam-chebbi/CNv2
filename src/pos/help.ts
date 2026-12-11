@@ -14,7 +14,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     steps: [
       'La caisse s’ouvre sur le plan. Changez d’étage ou de terrasse avec les boutons du haut.',
       'Table libre (verte) : touchez-la, choisissez le nombre de personnes. Table occupée : touchez-la pour voir et compléter sa commande.',
-      'Vente à emporter : touchez le grand bouton « Comptoir ».',
+      'Vente au comptoir : touchez le comptoir dessiné sur le plan (ou « Vente » dans le menu de gauche), puis « Sur place » ou « À emporter ».',
       'Touchez les photos des produits pour les ajouter. Pour une table, « Envoyer en préparation » ; pour encaisser, le grand bouton vert « Encaisser ».',
       'Espèces est déjà choisi : touchez le montant reçu (ou « Montant exact »), puis « Encaisser ». La monnaie à rendre s’affiche en très grand.',
     ],
@@ -22,8 +22,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       'Appui long sur une table occupée (ou « ⋯ ») : déplacer, fusionner, séparer des articles, libérer la table.',
       '« Partager » sur une table : payer par articles, en parts égales ou par montants.',
       'Au clavier : F1 plan, F2 rechercher, F3 comptoir, F8 encaisser, F9 espèces au montant exact, F10 imprimer. Tapez un chiffre puis un produit pour en ajouter plusieurs.',
-      'Le bouton « Plein écran » en haut à droite cache la barre du navigateur sur la tablette.',
-      'Fin de service : bouton de la session en haut → « Clôturer », puis comptez le tiroir.',
+      'Le bouton « Plein écran » du menu de gauche cache la barre du navigateur sur la tablette. Votre nom, en bas du menu : aide, consommation équipe, changer d’utilisateur.',
+      'Alertes : un bandeau rouge en haut dit pourquoi ça sonne (commande QR, table sans commande depuis longtemps, plat prêt, appel). « Couper 2 min » arrête le son, pas l’alerte.',
+      'Serveur : même écran, vos tables seulement ; l’encaissement se fait à la caisse.',
+      'Fin de service : « Session » dans le menu de gauche → « Clôturer », puis comptez le tiroir.',
     ],
   },
   pos_floor: {
@@ -42,11 +44,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   },
   pos_kitchen: {
     goal: 'Préparer les commandes envoyées à la cuisine.',
-    steps: ['Chaque carte est une commande, la plus ancienne à gauche.', 'Touchez « Commencer » quand vous la préparez, « Prête » quand elle peut partir, puis « Servie ».', 'Une carte qui devient rouge attend depuis trop longtemps.'],
+    steps: ['Chaque carte est une commande, la plus ancienne à gauche.', 'Touchez « Commencer » quand vous la préparez, « Prête » quand elle peut partir, puis « Servie ».', 'Sous chaque article : le temps prévu, puis le temps qui reste.', 'Une alarme sonne en boucle (et la carte passe en rouge) si un article attend plus de 5 min, dépasse son temps prévu, ou reste « Prête » plus de 5 min. Elle s’arrête dès que l’article change d’état ; « Couper 2 min » coupe le son un moment.'],
   },
   pos_bar: {
     goal: 'Préparer les boissons envoyées au bar.',
-    steps: ['Chaque carte est une commande, la plus ancienne à gauche.', 'Touchez « Commencer », puis « Prête », puis « Servie ».', 'Une carte qui devient rouge attend depuis trop longtemps.'],
+    steps: ['Chaque carte est une commande, la plus ancienne à gauche.', 'Touchez « Commencer », puis « Prête », puis « Servie ».', 'Une alarme sonne en boucle (et la carte passe en rouge) si une boisson attend plus de 5 min, dépasse son temps prévu, ou reste « Prête » plus de 5 min. Elle s’arrête dès que la boisson change d’état ; « Couper 2 min » coupe le son un moment.'],
   },
   pos_reservations: {
     goal: 'Noter et suivre les réservations.',

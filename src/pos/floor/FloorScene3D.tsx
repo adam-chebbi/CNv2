@@ -18,6 +18,8 @@ interface Props {
   assets: FloorAsset[];
   look?: (t: PlanTable) => TableLook;
   onTable?: (id: string) => void;
+  // Service view: touching an element (the comptoir) does something.
+  onElement?: (element: FloorElement) => void;
   className?: string;
   onDropItem?: (data: DropData, at: { x: number; y: number }, target: null) => void;
 }
@@ -281,7 +283,7 @@ const disposeTree = (root: THREE.Object3D) =>
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, className, onDropItem }) => {
+export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, assets, look, onTable, onElement, className, onDropItem }) => {
   const host = useRef<HTMLDivElement>(null);
   const state = useRef<{
     renderer: THREE.WebGLRenderer;
@@ -297,6 +299,10 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
   } | null>(null);
   const onTableRef = useRef(onTable);
   onTableRef.current = onTable;
+  const onElementRef = useRef(onElement);
+  onElementRef.current = onElement;
+  const elementsRef = useRef(elements);
+  elementsRef.current = elements;
 
   // Renderer, camera, lights and controls live as long as the component. A frame is drawn only when
   // something changes: camera move, new data, a texture arriving, or a pulsing alert.
@@ -390,6 +396,16 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
           return;
         }
       }
+      if (!onElementRef.current) return;
+      for (const hit of ray.intersectObjects(room.children, true)) {
+        let o: THREE.Object3D | null = hit.object;
+        while (o && !o.userData.elementId) o = o.parent;
+        const el = o ? elementsRef.current.find((x) => x.id === o!.userData.elementId) : undefined;
+        if (el) {
+          onElementRef.current(el);
+          return;
+        }
+      }
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
     renderer.domElement.addEventListener('pointerup', onUp);
@@ -456,7 +472,11 @@ export const FloorScene3D: React.FC<Props> = ({ geometry, tables, elements, asse
       wall.position.set(x, h / 2, z);
       s.room.add(wall);
     }
-    elements.forEach((e) => s.room.add(buildElement(e, assets)));
+    elements.forEach((e) => {
+      const obj = buildElement(e, assets);
+      obj.userData.elementId = e.id;
+      s.room.add(obj);
+    });
     s.renderer.shadowMap.needsUpdate = true;
     s.invalidate();
   }, [geometry, elements, assets]);

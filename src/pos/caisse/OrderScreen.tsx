@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRightLeft, Banknote, Bell, ChevronUp, ClipboardList, Hand, KeyRound, Merge, MoreHorizontal, Printer, Receipt, RotateCcw, Send, ShoppingBag, Split, Trash2, Users, Utensils, X, Zap,
+  ArrowLeft, ArrowRightLeft, Banknote, Bell, ClipboardList, Hand, KeyRound, Merge, MoreHorizontal, Printer, Receipt, RotateCcw, Send, ShoppingBag, Split, Trash2, Users, Utensils, X, Zap,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import type { PosSettings } from '../../data/posSettings';
@@ -21,7 +21,7 @@ import { Badge, Btn, cx, elapsed, ErrorNote, Loading, Modal, Money, time, useAct
 // Caisse — screen B: products on the left (the only part that scrolls), the ticket on the right,
 // main buttons fixed at the bottom. Same screen for a table and for the comptoir (takeaway).
 
-export type OrderTarget = { kind: 'counter' } | { kind: 'table'; visitId: string; justOpened?: boolean; menu?: boolean };
+export type OrderTarget = { kind: 'counter'; serviceType?: 'dine_in' | 'takeaway' } | { kind: 'table'; visitId: string; justOpened?: boolean; menu?: boolean };
 
 interface Props {
   target: OrderTarget;
@@ -62,7 +62,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   const { hasPermission } = useAuth();
   const isTable = target.kind === 'table';
   const [lines, setLinesState] = useState<CartLineInput[]>(() => readDraft(target).lines);
-  const [serviceType, setServiceType] = useState<'dine_in' | 'takeaway'>(() => readDraft(target).serviceType);
+  const [serviceType, setServiceType] = useState<'dine_in' | 'takeaway'>(() => (target.kind === 'counter' && target.serviceType) || readDraft(target).serviceType);
   useEffect(() => writeDraft(target, { lines, serviceType }), [lines, serviceType]); // eslint-disable-line react-hooks/exhaustive-deps
   const setLines = (next: CartLineInput[] | ((p: CartLineInput[]) => CartLineInput[])) => setLinesState(next);
   const [pendingQty, setPendingQty] = useState(0);
@@ -111,7 +111,6 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [offline, setOffline] = useState(false);
-  const [sheet, setSheet] = useState(false);
   const [panel, setPanel] = useState<null | 'details' | 'transfer' | 'merge' | 'fork' | 'menu'>(isTable && target.menu ? 'menu' : null);
   const [codeBanner, setCodeBanner] = useState(isTable && Boolean(target.justOpened));
   const [urgent, setUrgent] = useState(false);
@@ -216,6 +215,8 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   })();
   const lastRound = [...sends].reverse().find((o) => o.channel !== 'qr' && o.lines.some((l) => l.status === 'active'));
 
+  // Out of stock during service: the till and the people who manage the menu, never a waiter.
+  const canToggleAvailability = hasPermission('pos:sell') || hasPermission('products:manage');
   const toggleAvailability = (articleId: string, current: string) =>
     run(async () => {
       if (!window.confirm(current === 'available' ? 'Marquer ce produit comme épuisé ?' : 'Remettre ce produit en vente ?')) return;
@@ -255,40 +256,37 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   // --- Ticket pane -----------------------------------------------------------------------------------
 
   const ticket = (
-    <div className="flex flex-col h-full min-h-0 w-full min-w-0 bg-white overflow-hidden">
-      <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2 shrink-0">
+    <div className="@container flex flex-col h-full min-h-0 w-full min-w-0 bg-white overflow-hidden">
+      <div className="px-2 @[260px]:px-4 py-2 @[260px]:py-3 border-b border-gray-100 flex items-center gap-1 @[260px]:gap-2 shrink-0">
         <div className="flex-1 min-w-0">
-          <p className="text-lg font-bold truncate">{title}</p>
+          <p className="text-base @[260px]:text-lg font-bold truncate">{title}</p>
           <p className="text-xs text-gray-500 truncate">{subtitle}</p>
         </div>
         {isTable && (
-          <Btn variant="ghost" onClick={() => setPanel('menu')} aria-label="Menu de la table">
+          <Btn variant="ghost" className="shrink-0 !px-2 min-w-[44px]" onClick={() => setPanel('menu')} aria-label="Menu de la table">
             <MoreHorizontal size={18} />
           </Btn>
         )}
-        <button onClick={() => setSheet(false)} className="lg:hidden w-11 h-11 rounded-lg flex items-center justify-center text-gray-500" aria-label="Fermer le ticket">
-          <X size={18} />
-        </button>
       </div>
 
       {!isTable && (
-        <div className="grid grid-cols-2 gap-2 px-4 pt-3 shrink-0">
+        <div className="grid grid-cols-2 gap-1 @[260px]:gap-2 px-2 @[260px]:px-4 pt-2 @[260px]:pt-3 shrink-0">
           {(['takeaway', 'dine_in'] as const).map((t) => (
-            <button key={t} onClick={() => setServiceType(t)} className={cx('min-h-[44px] rounded-xl border text-sm font-semibold flex items-center justify-center gap-2', serviceType === t ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200')}>
+            <button key={t} onClick={() => setServiceType(t)} aria-pressed={serviceType === t} className={cx('min-h-[44px] px-1 rounded-xl border text-xs @[260px]:text-sm font-semibold flex flex-col @[260px]:flex-row items-center justify-center gap-0.5 @[260px]:gap-2 leading-tight', serviceType === t ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200')}>
               {t === 'takeaway' ? <ShoppingBag size={16} /> : <Utensils size={16} />} {t === 'takeaway' ? 'À emporter' : 'Sur place'}
             </button>
           ))}
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-2 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 @[260px]:px-4 py-2 space-y-3">
         {codeBanner && v?.joinCode && (
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center gap-3">
             <KeyRound size={18} className="text-emerald-700 shrink-0" />
             <p className="flex-1 text-sm text-emerald-900">
               Code pour commander au téléphone : <strong className="text-xl tracking-[0.25em]">{v.joinCode}</strong>
             </p>
-            <button onClick={() => setCodeBanner(false)} aria-label="Masquer" className="w-9 h-9 flex items-center justify-center text-emerald-700"><X size={16} /></button>
+            <button onClick={() => setCodeBanner(false)} aria-label="Masquer" className="w-11 h-11 shrink-0 flex items-center justify-center text-emerald-700"><X size={16} /></button>
           </div>
         )}
         {requests.map((r) => (
@@ -297,8 +295,8 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             <p className="flex-1 text-sm font-semibold">
               {r.kind === 'call_waiter' ? 'Appel serveur' : 'Addition demandée'}{r.detail ? ` — ${r.detail}` : ''} · il y a {elapsed(r.createdAt, now)}
             </p>
-            {r.status === 'open' && <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.takeRequest(r.refId); await actions.reload(); })}><Hand size={14} /> J’y vais</Btn>}
-            <Btn size="sm" variant="primary" busy={busy} onClick={() => run(async () => { await posApi.doneRequest(r.refId); await actions.reload(); })}>Fait</Btn>
+            {r.status === 'open' && <Btn size="sm" className="min-h-[44px]" busy={busy} onClick={() => run(async () => { await posApi.takeRequest(r.refId); await actions.reload(); })}><Hand size={14} /> J’y vais</Btn>}
+            <Btn size="sm" variant="primary" className="min-h-[44px] min-w-[44px]" busy={busy} onClick={() => run(async () => { await posApi.doneRequest(r.refId); await actions.reload(); })}>Fait</Btn>
           </div>
         ))}
         {v && <QrPendingBanner orders={v.pendingOrders} onChanged={() => void visit.reload()} />}
@@ -315,16 +313,16 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             </div>
             <ul className="space-y-1">
               {o.lines.map((l) => (
-                <li key={l.id} className={cx('flex items-center gap-2 text-sm', l.status !== 'active' && 'line-through text-gray-400')}>
+                <li key={l.id} className={cx('flex flex-wrap items-center gap-x-2 gap-y-1 text-sm', l.status !== 'active' && 'line-through text-gray-400')}>
                   <span className="w-6 text-right font-semibold">{l.quantity}</span>
-                  <span className="flex-1 min-w-0 truncate">{l.displayName}</span>
+                  <span className="flex-1 min-w-[5rem] truncate">{l.displayName}</span>
                   {l.status === 'active' && l.cancellationRequested ? <Badge tone="red">Annulation demandée</Badge> : l.status === 'active' && (l.fireStatus === 'hold' ? <Badge tone="violet">Suite</Badge> : l.prepStatus !== 'none' && <Badge tone={PREP_TONES[l.prepStatus]}>{PREP_LABELS[l.prepStatus]}</Badge>)}
                   <Money mil={l.totalMil} className="w-16 text-right tabular-nums" />
                   {l.status === 'active' && l.prepStatus === 'ready' && hasPermission('prep:update') && (
                     <Btn size="sm" busy={busy} onClick={() => run(async () => { await posApi.prepLine(l.id, 'served'); await visit.reload(); })}>Servie</Btn>
                   )}
                   {l.status === 'active' && !l.cancellationRequested && openSale && hasPermission('cancel:request') && (
-                    <button onClick={() => setCancelLine({ type: 'line', id: l.id, label: `${l.quantity} × ${l.displayName}` })} aria-label={`Annuler ${l.displayName}`} title="Demander l’annulation" className="shrink-0 w-9 h-9 -my-1 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"><X size={14} /></button>
+                    <button onClick={() => setCancelLine({ type: 'line', id: l.id, label: `${l.quantity} × ${l.displayName}` })} aria-label={`Annuler ${l.displayName}`} title="Demander l’annulation" className="shrink-0 w-11 h-11 -my-1 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"><X size={14} /></button>
                   )}
                 </li>
               ))}
@@ -344,72 +342,74 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           {isTable && (sends.length > 0 || lines.length > 0) && <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 mb-1">Nouveau</p>}
           <CartLines catalog={catalog} lines={lines} onChange={setLines} />
           {lines.length === 0 && !isTable && lastOrder && lastOrder.length > 0 && (
-            <Btn size="sm" variant="ghost" className="w-full" onClick={() => setLines(lastOrder)}>
+            <Btn size="sm" variant="ghost" className="w-full min-h-[44px]" onClick={() => setLines(lastOrder)}>
               <RotateCcw size={14} /> Refaire la dernière commande
             </Btn>
           )}
           {lines.length === 0 && isTable && lastRound && hasPermission('orders:take') && (
-            <Btn size="sm" variant="ghost" className="w-full" onClick={() => setLines(lastRound.lines.filter((l) => l.status === 'active').map(toInput))}>
+            <Btn size="sm" variant="ghost" className="w-full min-h-[44px]" onClick={() => setLines(lastRound.lines.filter((l) => l.status === 'active').map(toInput))}>
               <RotateCcw size={14} /> Encore une tournée (comme l’envoi {sends.indexOf(lastRound) + 1})
             </Btn>
           )}
         </div>
       </div>
 
-      <div className="border-t border-gray-100 p-3 space-y-2 shrink-0">
+      <div className="border-t border-gray-100 p-2 @[260px]:p-3 space-y-2 shrink-0">
         {preview && preview.discountMil > 0 && (
           <p className="flex justify-between text-sm text-emerald-700"><span>Réductions</span><span>−<Money mil={preview.discountMil} /></span></p>
         )}
         {isTable && openSale && openSale.paidMil > 0 && (
           <p className="flex justify-between text-sm text-gray-600"><span>Déjà réglé</span><Money mil={openSale.paidMil} /></p>
         )}
-        <p className="flex justify-between items-baseline">
+        <p className="flex flex-wrap justify-between items-baseline gap-x-2">
           <span className="text-sm font-semibold text-gray-600">{isTable ? 'À régler' : 'Total'}</span>
-          <span className="text-3xl font-extrabold tabular-nums"><Money mil={total} /></span>
+          <span className="text-xl @[300px]:text-3xl font-extrabold tabular-nums"><Money mil={total} /></span>
         </p>
         {isTable ? (
           <>
             {lines.length > 0 && (
-              <div className="flex items-center gap-2">
-                <button onClick={() => setUrgent(!urgent)} className={cx('min-h-[52px] px-3 rounded-xl border text-sm font-semibold flex items-center gap-1.5', urgent ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-200 text-gray-600')} aria-pressed={urgent}>
+              <div className="flex flex-col @[300px]:flex-row @[300px]:items-center gap-2">
+                <button onClick={() => setUrgent(!urgent)} className={cx('min-h-[44px] @[300px]:min-h-[52px] px-3 rounded-xl border text-sm font-semibold flex items-center justify-center gap-1.5', urgent ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-200 text-gray-600')} aria-pressed={urgent}>
                   <Zap size={15} /> Urgent
                 </button>
-                <Btn variant="primary" size="lg" className="flex-1" busy={busy} disabled={!hasPermission('orders:take')} onClick={send}>
-                  <Send size={18} /> Envoyer en préparation
-                </Btn>
+                {hasPermission('orders:take') && (
+                  <Btn variant="primary" size="lg" className="flex-1 !px-2" busy={busy} onClick={send}>
+                    <Send size={18} /> Envoyer<span className="hidden @[340px]:inline"> en préparation</span>
+                  </Btn>
+                )}
               </div>
             )}
             {lines.length === 0 && !hasPermission('pos:collect') && (
               <p className="text-xs text-gray-500 text-center">L’encaissement se fait à la caisse.</p>
             )}
             {lines.length === 0 && hasPermission('pos:collect') && (
-              <Btn variant="primary" size="lg" className="w-full" disabled={!canPayTable} onClick={payTable}>
-                <Banknote size={20} /> Encaisser <Money mil={openSale?.dueMil ?? 0} />
+              <Btn variant="primary" size="lg" className="w-full !px-2 flex-wrap" disabled={!canPayTable} onClick={payTable}>
+                <Banknote size={20} /> Encaisser <span className="hidden @[260px]:inline"><Money mil={openSale?.dueMil ?? 0} /></span>
                 <kbd className="hidden lg:inline ml-1 px-1.5 rounded bg-white/20 text-[11px] font-mono">F8</kbd>
               </Btn>
             )}
-            <div className="grid grid-cols-3 gap-2">
-              <Btn size="sm" disabled={!openSale || openSale.totalMil === 0} busy={busy} onClick={() => run(async () => { const r = await posApi.printBill(openSale!.id, registerId, session?.id ?? null); if (!r.queued) await printBill(openSale!, r.document); })}>
-                <Printer size={14} /> Addition
+            <div className={cx('grid gap-1 @[260px]:gap-2', hasPermission('pos:collect') ? 'grid-cols-3' : 'grid-cols-2')}>
+              <Btn size="sm" className="min-h-[44px] !px-1" title="Imprimer l’addition" aria-label="Imprimer l’addition" disabled={!openSale || openSale.totalMil === 0} busy={busy} onClick={() => run(async () => { const r = await posApi.printBill(openSale!.id, registerId, session?.id ?? null); if (!r.queued) await printBill(openSale!, r.document); })}>
+                <Printer size={14} /> <span className="hidden @[300px]:inline">Addition</span>
               </Btn>
               {hasPermission('pos:collect') && (
-                <Btn size="sm" disabled={!openSale || (openSale.totalMil === 0 && !openSale.orders.some((o) => o.status === 'validated' && o.lines.some((l) => l.status === 'active')))} onClick={payTable}>
-                  <Split size={14} /> Partager
+                <Btn size="sm" className="min-h-[44px] !px-1" title="Partager l’addition" aria-label="Partager l’addition" disabled={!openSale || (openSale.totalMil === 0 && !openSale.orders.some((o) => o.status === 'validated' && o.lines.some((l) => l.status === 'active')))} onClick={payTable}>
+                  <Split size={14} /> <span className="hidden @[300px]:inline">Partager</span>
                 </Btn>
               )}
-              <Btn size="sm" onClick={() => setPanel('details')}>
-                <ClipboardList size={14} /> Détails
+              <Btn size="sm" className="min-h-[44px] !px-1" title="Détails de la table" aria-label="Détails de la table" onClick={() => setPanel('details')}>
+                <ClipboardList size={14} /> <span className="hidden @[300px]:inline">Détails</span>
               </Btn>
             </div>
           </>
         ) : (
           <>
-            <Btn variant="primary" size="lg" className="w-full" busy={busy} disabled={lines.length === 0 || !hasPermission('pos:sell')} onClick={() => void payCounter()}>
-              <Banknote size={20} /> Encaisser {preview && <Money mil={preview.totalMil} />}
+            <Btn variant="primary" size="lg" className="w-full !px-2" busy={busy} disabled={lines.length === 0 || !hasPermission('pos:sell')} onClick={() => void payCounter()}>
+              <Banknote size={20} /> Encaisser <span className="hidden @[260px]:inline">{preview && <Money mil={preview.totalMil} />}</span>
               <kbd className="hidden lg:inline ml-1 px-1.5 rounded bg-white/20 text-[11px] font-mono">F8</kbd>
             </Btn>
             {lines.length > 0 && (
-              <Btn size="sm" variant="ghost" className="w-full" onClick={() => setLines([])}>
+              <Btn size="sm" variant="ghost" className="w-full min-h-[44px]" onClick={() => setLines([])}>
                 <Trash2 size={14} /> Vider le ticket
               </Btn>
             )}
@@ -420,24 +420,24 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   );
 
   return (
+    // Always three columns side by side (the Caisse menu, the products, the order), on every screen:
+    // they shrink on a phone but never stack, and only the lists inside them scroll.
     <div className="flex-1 min-h-0 flex">
       {/* Products */}
-      <div className="flex-1 min-w-0 flex flex-col p-3 gap-2">
-        <div className="flex items-center gap-2 shrink-0">
-          <Btn onClick={() => onBack()} aria-label="Retour au plan de salle" title="Plan (F1 / Échap)">
-            <ArrowLeft size={18} /> Plan
+      <div className="flex-1 min-w-0 flex flex-col p-1.5 sm:p-3 gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <Btn className="!px-2.5 sm:!px-3.5 min-w-[44px]" onClick={() => onBack()} aria-label="Retour au plan de salle" title="Plan (F1 / Échap)">
+            <ArrowLeft size={18} /> <span className="hidden sm:inline">Plan</span>
           </Btn>
-          <button onClick={() => (isTable ? setPanel('menu') : undefined)} className="flex-1 min-w-0 text-left px-2">
-            <p className="text-base font-bold truncate">{title}</p>
-            <p className="text-xs text-gray-500 truncate">{subtitle}</p>
-          </button>
+          <span className="flex-1 min-w-0" />
           <button
             onClick={() => toggleRush()}
             aria-pressed={rush}
+            aria-label="Mode rush"
             title={rush ? 'Mode rush activé : un appui ajoute la taille par défaut' : 'Mode rush : ajouter sans ouvrir la fenêtre des tailles'}
-            className={cx('min-h-[44px] px-3 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 border', rush ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600')}
+            className={cx('min-h-[44px] min-w-[44px] justify-center px-2 sm:px-3 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 border', rush ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600')}
           >
-            <Zap size={15} /> Rush
+            <Zap size={15} /> <span className="hidden sm:inline">Rush</span>
           </button>
           {pendingQty > 0 && (
             <button onClick={() => setPendingQty(0)} className="min-h-[44px] px-3 rounded-xl bg-gray-900 text-white text-sm font-bold" title="Quantité du prochain produit (touchez pour annuler)">
@@ -456,23 +456,12 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             pendingQty={pendingQty}
             rush={rush}
             onAdd={add}
-            onLongPress={hasPermission('pos:sell') ? (a) => void toggleAvailability(a.id, a.availability) : undefined}
+            onLongPress={canToggleAvailability ? (a) => void toggleAvailability(a.id, a.availability) : undefined}
           />
         </div>
-        {/* Phones and portrait tablets: the ticket is a bottom sheet */}
-        <button onClick={() => setSheet(true)} className="lg:hidden shrink-0 min-h-[56px] rounded-xl bg-emerald-600 text-white font-bold flex items-center justify-center gap-2">
-          <ChevronUp size={18} /> Ticket · {lines.reduce((s, l) => s + l.quantity, 0)} article(s) · <Money mil={total} />
-        </button>
       </div>
 
-      <aside className="hidden lg:flex w-[360px] xl:w-[420px] shrink-0 border-l border-gray-200 min-h-0 min-w-0 overflow-hidden">{ticket}</aside>
-      {sheet && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-black/30 flex items-end" onClick={() => setSheet(false)}>
-          <div className="w-full h-[85dvh] rounded-t-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            {ticket}
-          </div>
-        </div>
-      )}
+      <aside className="flex w-[clamp(152px,44vw,300px)] md:w-[clamp(260px,36vw,360px)] xl:w-[420px] shrink-0 border-l border-gray-200 min-h-0 min-w-0 overflow-hidden" aria-label="Commande">{ticket}</aside>
 
       {paying && (
         <PaymentPanel
