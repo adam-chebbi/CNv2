@@ -1,3 +1,4 @@
+import { receiptSale } from './receiptView.js';
 import { randomUUID } from 'node:crypto';
 import { db } from '../db/connection.js';
 import { fromJson } from '../db/json.js';
@@ -156,7 +157,7 @@ const reviewUrl = (): string | null => readPosSettings().googleReviewUrl || null
 onSaleCompleted((sale, by) => {
   const registerId = registerOfSale(sale.id);
   if (!registerId || !hasPrinter(registerTarget(registerId), (p) => p.auto_print === 1)) return;
-  enqueueJob('receipt', registerTarget(registerId), sale.id, receiptDocument(saleDetail(sale.id), 0, reviewUrl()), by.name);
+  enqueueJob('receipt', registerTarget(registerId), sale.id, receiptDocument(receiptSale(sale.id), 0, reviewUrl()), by.name);
   db.prepare('INSERT INTO pos_ticket_prints (id, sale_id, duplicate, printed_by, printed_at) VALUES (?, ?, 0, ?, ?)').run(randomUUID(), sale.id, 'Impression automatique', new Date().toISOString());
 });
 
@@ -167,7 +168,7 @@ export const queueReceipt = (saleId: string, duplicateNumber: number, by: string
   if (!registerId || !hasPrinter(registerTarget(registerId))) return false;
   const target = registerTarget(registerId);
   const original = db.prepare("SELECT id FROM print_jobs WHERE kind = 'receipt' AND ref_id = ? AND target = ? AND duplicate_of IS NULL").get(saleId, target) as { id: string } | undefined;
-  const doc = receiptDocument(saleDetail(saleId), duplicateNumber, reviewUrl());
+  const doc = receiptDocument(receiptSale(saleId), duplicateNumber, reviewUrl());
   if (duplicateNumber > 0 && original) enqueueJob('receipt', target, saleId, doc, by, original.id);
   else enqueueJob('receipt', target, saleId, doc, by);
   return true;

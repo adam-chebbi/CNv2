@@ -66,6 +66,8 @@ export interface SaleRow {
   offline_ref: string | null;
   occurred_at: string | null;
   client_total_mil: number | null;
+  receipt_token?: string | null;
+  points_claimed_at?: string | null;
 }
 
 export interface OrderRow {

@@ -134,6 +134,18 @@ export const BUSINESS_RULES: RuleDef[] = [
     service: true,
   },
   {
+    key: 'receipt_points_claim_days',
+    module: 'Caisse',
+    label: 'Délai pour récupérer ses points depuis le ticket',
+    description: 'Un client non identifié à la caisse peut scanner le QR code de son ticket et donner son numéro pour gagner les points de cet achat, pendant ce délai.',
+    type: 'number',
+    default: 7,
+    min: 0,
+    max: 60,
+    unit: 'j',
+    impact: '0 désactive la récupération depuis le ticket. Les points d’un ticket ne sont crédités qu’une seule fois.',
+  },
+  {
     key: 'cash_session_alert_hours',
     module: 'Caisse',
     label: 'Alerte session de caisse ouverte depuis plus de',

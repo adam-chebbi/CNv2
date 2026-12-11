@@ -187,9 +187,11 @@ test('table service: sections restrict waiters, orders reach kitchen and bar, re
   assert.equal(bill.totalMil, 47_500);
   const paid = await cashier.post(`/api/pos/sales/${bill.id}/payments`, { sessionId, method: 'card', amountMil: bill.totalMil }, key());
   assert.equal(paid.body.sale.status, 'completed');
-  const closed = await waiterA.post(`/api/pos/visits/${visit.body.id}/close`);
-  assert.equal(closed.status, 200);
+  // Fully paid: the table frees itself (Réglages → Caisse & service), credited to the waiter in charge.
+  const closed = await waiterA.get(`/api/pos/visits/${visit.body.id}`);
+  assert.equal(closed.body.status, 'closed');
   assert.equal(closed.body.primaryWaiter, 'Amine');
+  assert.equal((await waiterA.post(`/api/pos/visits/${visit.body.id}/close`)).status, 409, 'already free');
 
   // reassigning a section keeps the history
   await boss.post(`/api/pos/floor/sections/${sectionA.body.id}/assign`, { waiterId: sami.id });

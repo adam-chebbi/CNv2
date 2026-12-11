@@ -291,7 +291,7 @@ const settingsSchema = z.object({
   receiptThanks: z.string().trim().max(80).default(POS_SETTING_DEFAULTS.receiptThanks),
   openingHoursText: z.string().trim().max(120).default(''),
   autoPrintReceipt: z.boolean().default(false),
-  releaseTableAfterPayment: z.boolean().default(false),
+  releaseTableAfterPayment: z.boolean().default(true),
   returnToPlanAfterSend: z.boolean().default(true),
   counterNextSaleSeconds: z.number().int().min(0).max(30).default(4),
 });

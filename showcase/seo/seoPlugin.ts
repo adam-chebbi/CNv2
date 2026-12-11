@@ -204,7 +204,7 @@ export function seoPlugin(siteUrlRaw: string): Plugin {
         `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls}\n</urlset>\n`
       );
 
-      writeFileSync(path.join(outDir, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
+      writeFileSync(path.join(outDir, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /r/\nDisallow: /q/\n\nSitemap: ${siteUrl}/sitemap.xml\n`);
 
       writeFileSync(
         path.join(outDir, 'llms.txt'),

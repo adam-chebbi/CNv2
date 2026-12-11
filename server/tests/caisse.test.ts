@@ -69,8 +69,10 @@ test('receipt: café credentials from the settings, aligned rows, never a Wi-Fi 
     orders: [{ status: 'validated', lines: [{ status: 'active', quantity: 2, displayName: 'Café direct', grossMil: 5_000, itemDiscounts: [] }] }],
   };
   setReceiptIdentityProvider(() => ({ ...DEFAULT_IDENTITY, name: 'Café Noir', address: 'Rue du Lac, 1053 Tunis', phone: '+216 71 000 000', website: 'cafenoir.tn', taxId: '1234567/A/M/000', tradeRegister: 'B0123' }));
-  const text = JSON.stringify(receiptDocument(sale));
-  for (const part of ['CAFÉ NOIR', 'Rue du Lac, 1053 Tunis', 'Tél. +216 71 000 000 · cafenoir.tn', 'MF 1234567/A/M/000 · RC B0123', 'Ticket CN-2026-000042', 'Table T1', 'Serveur Sami', 'TOTAL', 'Monnaie rendue']) {
+  const doc = receiptDocument(sale);
+  const text = JSON.stringify(doc);
+  assert.equal(doc.lines.find((l) => l.t !== 'text' || !l.text.startsWith('DUPLICATA'))?.t, 'logo', 'the logo opens the ticket');
+  for (const part of ['Rue du Lac, 1053 Tunis', 'Tél. +216 71 000 000 · cafenoir.tn', 'MF 1234567/A/M/000 · RC B0123', 'CN-2026-000042', 'Table T1', 'Serveur :', 'Sami', 'Sous-total', 'TOTAL', 'Monnaie rendue']) {
     assert.ok(text.includes(part), part);
   }
   assert.ok(!/wi-?fi|mot de passe/i.test(text), 'no Wi-Fi password on the ticket');

@@ -50,7 +50,7 @@ export const POS_SETTING_DEFAULTS: PosSettings = {
   receiptThanks: 'Merci et à bientôt !',
   openingHoursText: '',
   autoPrintReceipt: false,
-  releaseTableAfterPayment: false,
+  releaseTableAfterPayment: true,
   returnToPlanAfterSend: true,
   counterNextSaleSeconds: 4,
 };

@@ -52,7 +52,7 @@ export const PosSettingsPage: React.FC = () => {
         <div className="space-y-2">
           {([
             ['autoPrintReceipt', 'Imprimer le ticket automatiquement dès que la vente est réglée'],
-            ['releaseTableAfterPayment', 'Libérer la table automatiquement quand l’addition est entièrement réglée'],
+            ['releaseTableAfterPayment', 'Libérer la table automatiquement quand l’addition est entièrement réglée (dès que les plats en préparation sont prêts)'],
             ['returnToPlanAfterSend', 'Revenir au plan de salle après « Envoyer en préparation »'],
           ] as const).map(([key, label]) => (
             <label key={key} className="flex items-center gap-3 min-h-[44px] text-sm">

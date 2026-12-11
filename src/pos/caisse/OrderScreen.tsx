@@ -485,7 +485,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           onBackToPlan={isTable ? undefined : () => { setPaying(null); onSessionChanged(); onBack(); }}
           onSettled={() => {
             onSessionChanged();
-            if (isTable && v && settings?.releaseTableAfterPayment) void posApi.closeVisit(v.id).catch(() => undefined);
+            // The server frees the table itself once everything is paid (Réglages → Caisse & service).
           }}
           onClose={() => {
             const settled = paying.status === 'completed';

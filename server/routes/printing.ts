@@ -1,3 +1,4 @@
+import { receiptSale } from '../lib/receiptView.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -244,7 +245,7 @@ printingRouter.post('/sales/:id/print-bill', requireAnyPermission('pos:sell', 'p
 printingRouter.get('/sales/:id/receipt-document', requireAnyPermission('pos:sell', 'pos:collect', 'pos:history'), asyncHandler((req, res) => {
   const sale = getSaleRow(req.params.id);
   const duplicate = Number(req.query.duplicate ?? 0) || 0;
-  res.json(receiptDocument(saleDetail(sale.id), duplicate, readPosSettings().googleReviewUrl || null));
+  res.json(receiptDocument(receiptSale(sale.id), duplicate, readPosSettings().googleReviewUrl || null));
 }));
 
 printingRouter.post('/registers/:id/open-drawer', requirePermission('cash:movement'), asyncHandler((req, res) => {

@@ -131,7 +131,36 @@ export const qrApi = {
   plan: (date: string, time: string, people: number) => call<BookingPlan>('GET', `/reservations/plan?date=${date}&time=${encodeURIComponent(time)}&people=${people}`),
   reserve: (r: { name: string; phone: string; date: string; time: string; people: number; comment?: string; tableId?: string; website?: string }) =>
     call<{ id: string; status: string; message: string }>('POST', '/reservations', r),
+  receipt: (token: string) => call<ReceiptView>('GET', `/receipts/${encodeURIComponent(token)}`),
+  claimReceipt: (token: string, phone?: string, firstName?: string) =>
+    call<ReceiptView>('POST', `/receipts/${encodeURIComponent(token)}/claim`, { phone: phone || undefined, firstName: firstName || undefined }),
 };
+
+// The page of a printed ticket (/r/<token>): what was ordered, how, the totals and the points.
+export interface ReceiptView {
+  cafe: { name: string; address: string; phone: string; website: string; thanks: string; openingHours: string };
+  ticketNumber: string | null;
+  at: string;
+  service: { kind: 'table' | 'takeaway' | 'counter'; label: string; covers: number | null };
+  pickupNumber: number | null;
+  orderNumbers: number[];
+  origin: string | null;
+  channels: ('qr' | 'staff' | 'counter')[];
+  cashier: string | null;
+  waiters: string[];
+  customer: string | null;
+  items: { quantity: number; name: string; variant: string | null; extras: { name: string; priceMil: number }[]; baseMil: number; grossMil: number; discounts: { label: string; amountMil: number }[] }[];
+  subtotalMil: number;
+  ticketDiscounts: { label: string; amountMil: number }[];
+  vat: { rate: number; vatMil: number }[];
+  totalMil: number;
+  payments: { method: string; amountMil: number; changeMil: number }[];
+  loyalty:
+    | { kind: 'member'; earned: number; redeemed: string[]; balance: number | null; next: { name: string; missing: number } | null }
+    | { kind: 'claim'; points: number; until: string; deviceCard: string | null }
+    | null;
+  reviewUrl: string | null;
+}
 
 export const imageSrc = (url: string | undefined | null): string | null => (url ? url : null);
 export const dt = (mil: number): string => `${(mil / 1000).toFixed(3).replace('.', ',')} DT`;

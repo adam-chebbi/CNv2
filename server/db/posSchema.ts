@@ -685,6 +685,7 @@ export const applyPosSchema = (db: Db): void => {
   db.exec(INSIGHTS);
   applyCaisseUpgrades(db);
   applyTimeclockKiosk(db);
+  applyReceiptLinks(db);
   // A register exists out of the box; more can be added from the settings.
   const hasRegister = db.prepare('SELECT 1 FROM cash_registers LIMIT 1').get();
   if (!hasRegister) {
@@ -1061,4 +1062,19 @@ const applyTimeclockKiosk = (db: Db): void => {
   addColumn(db, 'timeclock_events', 'late_ack_at', 'late_ack_at TEXT');
   addColumn(db, 'timeclock_events', 'late_ack_by', 'late_ack_by TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_timeclock_employee ON timeclock_events(employee_id, occurred_at)');
+};
+
+// Receipt QR code: each sale gets an unguessable token, created the first time its receipt is
+// built; the public site shows the receipt at /r/<token>. A guest can claim the points once.
+const applyReceiptLinks = (db: Db): void => {
+  addColumn(db, 'pos_sales', 'receipt_token', 'receipt_token TEXT');
+  addColumn(db, 'pos_sales', 'points_claimed_at', 'points_claimed_at TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_pos_sales_receipt_token ON pos_sales(receipt_token) WHERE receipt_token IS NOT NULL');
+  // Tables free themselves once paid: switched on once for every café (it can be turned off again).
+  const marker = db.prepare("SELECT 1 FROM pos_settings WHERE key = 'migration.table_auto_release'").get();
+  if (!marker) {
+    const now = new Date().toISOString();
+    db.prepare("INSERT OR REPLACE INTO pos_settings (key, value, updated_at, updated_by) VALUES ('release_table_after_payment', '1', ?, 'Mise à jour')").run(now);
+    db.prepare("INSERT INTO pos_settings (key, value, updated_at, updated_by) VALUES ('migration.table_auto_release', '1', ?, 'Mise à jour')").run(now);
+  }
 };

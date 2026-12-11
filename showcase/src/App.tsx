@@ -13,6 +13,7 @@ import { Link, useRouter } from './lib/router';
 import { MenuPage } from './pages/MenuPage';
 import { LoyaltyPage } from './pages/LoyaltyPage';
 import { ReservePage } from './pages/ReservePage';
+import { ReceiptPage } from './pages/ReceiptPage';
 import { LegacyTableRedirect, QrApp } from './qr/QrApp';
 
 function Home() {
@@ -53,6 +54,8 @@ export default function App() {
   // A table's QR code: its own full-screen pages (menu, commande, suivi, addition, plus).
   if (path.startsWith('/q/')) return <QrApp />;
   if (path.startsWith('/t/')) return <LegacyTableRedirect />;
+  // A printed ticket's QR code: the ticket, how it was ordered and its points.
+  if (path.startsWith('/r/')) return <ReceiptPage token={decodeURIComponent(path.slice(3))} />;
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink">

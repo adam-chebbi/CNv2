@@ -10,6 +10,7 @@ export type ReceiptLine =
   | { t: 'rule'; char?: '-' | '=' }
   | { t: 'box'; lines: string[] }
   | { t: 'qr'; data: string }
+  | { t: 'logo' } // the café logo, black and white (public/receipt-logo.png, agent/receipt-logo.mjs)
   | { t: 'feed'; lines: number };
 
 export interface PrintDocument {
@@ -119,8 +120,37 @@ export interface ReceiptSale {
   paidMil: number;
   ticketDiscounts: { label: string; amountMil: number }[];
   vat: { rate: number; baseMil: number; vatMil: number }[];
-  orders: { status: string; lines: { id?: string; status: string; quantity: number; displayName: string; grossMil: number; itemDiscounts: { label: string; amountMil: number }[] }[] }[];
+  orders: { status: string; lines: ReceiptItem[] }[];
   payments: { kind: string; method: string; amountMil: number; tenderedMil: number | null; changeMil: number }[];
+  /** Built by the server (who, where, how it was ordered, loyalty, link); absent offline. */
+  extras?: ReceiptExtras | null;
+}
+
+export interface ReceiptItem {
+  id?: string;
+  status: string;
+  quantity: number;
+  displayName: string;
+  name?: string;
+  variant?: { label: string } | null;
+  extras?: { name: string; priceMil: number }[];
+  unitPriceMil?: number;
+  grossMil: number;
+  itemDiscounts: { label: string; amountMil: number }[];
+}
+
+export interface ReceiptExtras {
+  orderNumbers: number[];
+  cashier: string | null; // "Sarah M."
+  registerName: string | null;
+  covers: number | null;
+  origin: string | null; // "QR code de la table", "Serveur", "Comptoir"…
+  customer: string | null; // "Yasmine B. · 22 345 ***"
+  loyalty:
+    | { kind: 'member'; earned: number; balance: number; redeemed: string[]; next: { name: string; missing: number } | null }
+    | { kind: 'claim'; points: number; until: string }
+    | null;
+  receiptUrl: string | null; // public page of this ticket (QR code at the bottom)
 }
 
 // The café's credentials printed on every customer document, from the settings (never in the
@@ -142,12 +172,13 @@ export const setReceiptIdentityProvider = (provider: () => ReceiptIdentity): voi
   identityProvider = provider;
 };
 
-const header = (): ReceiptLine[] => {
+const header = (withLogo = false): ReceiptLine[] => {
   const id = identityProvider();
   const contact = [id.phone && `Tél. ${id.phone}`, id.website].filter(Boolean).join(' · ');
   const legal = [id.taxId && `MF ${id.taxId}`, id.tradeRegister && `RC ${id.tradeRegister}`].filter(Boolean).join(' · ');
   return [
-    { t: 'text', text: (id.name || 'Café Noir').toUpperCase(), align: 'center', bold: true, size: 2 },
+    // The logo carries the name; without it (bills, tests) the name is printed in large type.
+    withLogo ? { t: 'logo' } : { t: 'text', text: (id.name || 'Café Noir').toUpperCase(), align: 'center', bold: true, size: 2 },
     ...(id.address ? [{ t: 'text', text: id.address, align: 'center' } as ReceiptLine] : []),
     ...(contact ? [{ t: 'text', text: contact, align: 'center' } as ReceiptLine] : []),
     ...(legal ? [{ t: 'text', text: legal, align: 'center' } as ReceiptLine] : []),
@@ -194,19 +225,97 @@ const totals = (sale: ReceiptSale): ReceiptLine[] => {
   return lines;
 };
 
+const seconds = (iso: string): string =>
+  new Date(iso).toLocaleString('fr-FR', { timeZone: 'Africa/Tunis', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+// Each item, then its paid options under it ("+ Lait d'avoine   0,500"), like a café receipt:
+// the base price (with its size) on the item, each extra on its own line, discounts last.
+const detailedItems = (sale: ReceiptSale): ReceiptLine[] =>
+  activeLines(sale).flatMap((l): ReceiptLine[] => {
+    if (l.name === undefined || l.unitPriceMil === undefined) return itemLines({ ...sale, orders: [{ status: 'validated', lines: [l] }] });
+    const extras = l.extras ?? [];
+    const extrasMil = extras.reduce((s, e) => s + e.priceMil * l.quantity, 0);
+    const name = l.variant?.label ? `${l.name} (${l.variant.label})` : l.name;
+    return [
+      { t: 'row', left: `${String(l.quantity).padStart(2, ' ')}  ${name}`, right: money(l.grossMil - extrasMil) },
+      ...extras.map((e): ReceiptLine => ({ t: 'row', left: `      + ${e.name}`, right: e.priceMil > 0 ? money(e.priceMil * l.quantity) : '' })),
+      ...l.itemDiscounts.map((d): ReceiptLine => ({ t: 'row', left: `      ${d.label}`, right: `-${money(d.amountMil)}` })),
+    ];
+  });
+
+// Who and where: ticket and order numbers, cashier, register, table, waiter, how it was ordered,
+// the customer (phone masked).
+const contextRows = (sale: ReceiptSale, x: ReceiptExtras | null | undefined): ReceiptLine[] => {
+  const rows: ReceiptLine[] = [];
+  const add = (left: string, right: string | null | undefined) => {
+    if (right) rows.push({ t: 'row', left, right });
+  };
+  add('Ticket n° :', sale.ticketNumber ?? sale.offlineRef ?? '—');
+  if (x?.orderNumbers.length) add(x.orderNumbers.length > 1 ? 'Commandes n° :' : 'Commande n° :', x.orderNumbers.join(', '));
+  add('Caissier :', x?.cashier);
+  add('Caisse :', x?.registerName);
+  add(
+    'Service :',
+    sale.tableName
+      ? `Table ${sale.tableName}${x?.covers ? ` · ${x.covers} couvert${x.covers > 1 ? 's' : ''}` : ''}`
+      : sale.serviceType === 'takeaway'
+        ? 'À emporter'
+        : 'Sur place'
+  );
+  if (sale.waiters.length) add(sale.waiters.length > 1 ? 'Serveurs :' : 'Serveur :', sale.waiters.join(', '));
+  add('Commandé :', x?.origin);
+  add('Client :', x?.customer);
+  return rows;
+};
+
+const loyaltyLines = (x: ReceiptExtras | null | undefined): ReceiptLine[] => {
+  const l = x?.loyalty;
+  if (!l) return [];
+  const pts = (n: number) => `${n} point${n > 1 ? 's' : ''}`;
+  const lines: ReceiptLine[] = [{ t: 'text', text: 'FIDÉLITÉ', align: 'center', bold: true }];
+  if (l.kind === 'member') {
+    l.redeemed.forEach((r) => lines.push({ t: 'text', text: `Récompense utilisée : ${r}`, align: 'center' }));
+    if (l.earned > 0) lines.push({ t: 'text', text: `+${pts(l.earned)} avec ce ticket`, align: 'center' });
+    lines.push({ t: 'text', text: `Solde : ${pts(l.balance)}`, align: 'center', bold: true });
+    if (l.next) lines.push({ t: 'text', text: `Plus que ${pts(l.next.missing)} pour : ${l.next.name}`, align: 'center' });
+  } else {
+    lines.push(
+      { t: 'text', text: `Gagnez ${pts(l.points)} avec ce ticket`, align: 'center', bold: true },
+      { t: 'text', text: `Scannez le QR code avant le ${l.until}`, align: 'center' }
+    );
+  }
+  lines.push({ t: 'rule', char: '=' });
+  return lines;
+};
+
+/** Sub-total, discounts, VAT included per rate, then the TOTAL in large type. */
+const receiptTotals = (sale: ReceiptSale): ReceiptLine[] => {
+  const items = activeLines(sale);
+  const pad = '          ';
+  const lines: ReceiptLine[] = [{ t: 'row', left: `${pad}Sous-total`, right: money(items.reduce((s, l) => s + l.grossMil, 0)) }];
+  const itemDiscounts = items.reduce((s, l) => s + l.itemDiscounts.reduce((t, d) => t + d.amountMil, 0), 0);
+  if (itemDiscounts > 0) lines.push({ t: 'row', left: `${pad}Remises`, right: `-${money(itemDiscounts)}` });
+  sale.ticketDiscounts.forEach((d) => lines.push({ t: 'row', left: `${pad}${d.label}`, right: `-${money(d.amountMil)}` }));
+  sale.vat.forEach((v) => lines.push({ t: 'row', left: `${pad}dont TVA ${Math.round(v.rate * 100)} %`, right: money(v.vatMil) }));
+  lines.push({ t: 'row', left: 'TOTAL', right: formatDt(sale.totalMil), bold: true, size: 2 });
+  return lines;
+};
+
+// Customer ticket, laid out like a café receipt: logo, address, date; who and where; items with
+// their options; totals; payments; loyalty; and a QR code to the ticket's own page on the public
+// site (never a Wi-Fi password).
 export const receiptDocument = (sale: ReceiptSale, duplicateNumber = 0, reviewUrl?: string | null): PrintDocument => {
+  const x = sale.extras;
   const lines: ReceiptLine[] = [];
   if (duplicateNumber > 0) lines.push({ t: 'text', text: `DUPLICATA n°${duplicateNumber}`, align: 'center', bold: true, invert: true });
   lines.push(
-    ...header(),
-    { t: 'rule' },
-    ...context(sale, `Ticket ${sale.ticketNumber ?? sale.offlineRef ?? '—'}`, sale.completedAt ?? sale.createdAt),
+    ...header(true).filter((l) => l.t !== 'feed'),
+    { t: 'text', text: seconds(sale.completedAt ?? sale.createdAt), align: 'center' },
     { t: 'rule', char: '=' },
-    ...itemLines(sale),
-    { t: 'rule' },
-    ...totals(sale),
-    { t: 'rule' }
+    ...contextRows(sale, x)
   );
+  if (sale.pickupNumber) lines.push({ t: 'text', text: `RETRAIT N° ${sale.pickupNumber}`, align: 'center', bold: true, size: 2 });
+  lines.push({ t: 'rule', char: '=' }, ...detailedItems(sale), { t: 'rule', char: '=' }, ...receiptTotals(sale), { t: 'rule', char: '=' });
   sale.payments.forEach((p) => {
     if (p.kind === 'refund') lines.push({ t: 'row', left: `Remboursement ${PAYMENT_LABELS[p.method] ?? p.method}`, right: money(p.amountMil) });
     else {
@@ -214,7 +323,15 @@ export const receiptDocument = (sale: ReceiptSale, duplicateNumber = 0, reviewUr
       if (p.changeMil) lines.push({ t: 'row', left: 'Monnaie rendue', right: money(p.changeMil) });
     }
   });
-  lines.push(...footer(reviewUrl), { t: 'feed', lines: 2 });
+  if (sale.payments.length) lines.push({ t: 'rule', char: '=' });
+  lines.push(...loyaltyLines(x));
+  const id = identityProvider();
+  lines.push({ t: 'feed', lines: 1 }, { t: 'text', text: id.thanks || 'Merci et à bientôt !', align: 'center', bold: true });
+  if (id.openingHours) lines.push({ t: 'text', text: id.openingHours, align: 'center' });
+  // The ticket's own page on the public site; without one, the review link as before.
+  if (x?.receiptUrl) lines.push({ t: 'feed', lines: 1 }, { t: 'qr', data: x.receiptUrl }, { t: 'text', text: 'Votre ticket et vos points en ligne', align: 'center' });
+  else if (reviewUrl) lines.push({ t: 'feed', lines: 1 }, { t: 'qr', data: reviewUrl }, { t: 'text', text: `Votre avis compte${id.website ? ` · ${id.website}` : ''}`, align: 'center' });
+  lines.push({ t: 'feed', lines: 2 });
   return { title: `Ticket ${sale.ticketNumber ?? ''}`, lines };
 };
 
@@ -294,7 +411,7 @@ export const testDocument = (printerName: string): PrintDocument => ({
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-export const renderHtml = (doc: PrintDocument, qrImages: Record<string, string> = {}): string => {
+export const renderHtml = (doc: PrintDocument, qrImages: Record<string, string> = {}, logoSrc = '/receipt-logo.png'): string => {
   const body = doc.lines
     .map((l) => {
       switch (l.t) {
@@ -308,6 +425,8 @@ export const renderHtml = (doc: PrintDocument, qrImages: Record<string, string> 
           return `<div class="box">${l.lines.map(esc).join('<br>')}</div>`;
         case 'qr':
           return qrImages[l.data] ? `<p class="center"><img src="${qrImages[l.data]}" alt="" width="110" height="110"></p>` : '';
+        case 'logo':
+          return `<p class="center logo"><img src="${esc(logoSrc)}" alt="Café Noir" width="150"></p>`;
         case 'feed':
           return '<div class="feed"></div>';
       }
@@ -318,8 +437,9 @@ export const renderHtml = (doc: PrintDocument, qrImages: Record<string, string> 
 body { font: 12px/1.45 'Courier New', monospace; width: 74mm; margin: 0 auto; color: #000; }
 p { margin: 0; } .center { text-align: center; } .right { text-align: right; } .b { font-weight: bold; }
 .big { font-size: 17px; } .inv { background: #000; color: #fff; padding: 2px 0; }
-.row { display: flex; justify-content: space-between; gap: 6px; } .row span:last-child { white-space: nowrap; }
+.row { display: flex; justify-content: space-between; gap: 6px; } .row span:first-child { white-space: pre-wrap; } .row span:last-child { white-space: nowrap; }
 hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; } hr.double { border-top: 3px double #000; } .feed { height: 6px; }
+.logo { margin: 2px 0 6px; }
 .box { border: 2px solid #000; padding: 3px 5px; margin: 3px 0; font-weight: bold; font-size: 14px; }
 </style></head><body>${body}</body></html>`;
 };

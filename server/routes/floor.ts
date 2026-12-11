@@ -14,6 +14,7 @@ import { cartLineSchema } from './posCatalog.js';
 import { visitCloseBlockers, floorExtensions, runVisitClosedHooks } from '../lib/floorState.js';
 import { listElements, serializeArea, type AreaRow } from '../lib/floorDesign.js';
 import { createSlot } from '../lib/qrSlots.js';
+import { closeVisitNow } from '../lib/tableRelease.js';
 
 // Plan de salle, tables, carrés et visites (cahier des charges §6).
 
@@ -601,25 +602,7 @@ floorRouter.post('/visits/:id/close', requirePermission('visits:manage'), asyncH
   if (!visit.covers) throw new ApiError(409, 'Renseignez le nombre de couverts avant de libérer la table.');
   const blockers = visitCloseBlockers(visit.id);
   if (blockers.length > 0) throw new ApiError(409, blockers.join(' '));
-  const now = new Date().toISOString();
-  const table = getTable(visit.table_id);
-  db.transaction(() => {
-    // The visit is credited to the waiter in charge at closing (§13.4).
-    const waiter = currentWaiterOfTable(table.id) ?? (visit.primary_waiter_name ? { id: visit.primary_waiter_id, name: visit.primary_waiter_name } : null);
-    db.prepare("UPDATE visits SET status = 'closed', closed_at = ?, closed_by = ?, primary_waiter_id = ?, primary_waiter_name = ? WHERE id = ?").run(
-      now,
-      user.fullName,
-      waiter?.id ?? null,
-      waiter?.name ?? null,
-      visit.id
-    );
-    db.prepare('UPDATE visit_devices SET revoked_at = ? WHERE visit_id = ? AND revoked_at IS NULL').run(now, visit.id);
-    db.prepare("UPDATE service_requests SET status = 'done', done_by = ?, done_at = ? WHERE visit_id = ? AND status != 'done'").run(user.fullName, now, visit.id);
-    // An empty bill (everything cancelled) is closed with the visit.
-    db.prepare("UPDATE pos_sales SET status = 'cancelled' WHERE visit_id = ? AND status = 'open' AND total_mil = 0").run(visit.id);
-    runVisitClosedHooks(visit.id, user.fullName);
-    recordActivity('Salle', 'Table libérée', `${table.name} — ${visit.covers} couvert(s)`, user.fullName, { userId: user.id, entityType: 'visit', entityId: visit.id });
-  })();
+  db.transaction(() => closeVisitNow(visit.id, { id: user.id, name: user.fullName }))();
   emitPosEvent({ type: 'floor.changed' });
   emitPosEvent({ type: 'actions.changed' });
   res.json(visitDetail(getVisit(visit.id)));

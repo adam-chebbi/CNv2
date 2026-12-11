@@ -168,7 +168,8 @@ test('closing the visit invalidates every phone that joined it', async () => {
   const visit = await boss.get(`/api/pos/visits/${visitId}`);
   const bill = visit.body.sales.find((s: { status: string }) => s.status === 'open');
   await boss.post(`/api/pos/sales/${bill.id}/payments`, { sessionId: session.body.id, method: 'card', amountMil: bill.totalMil }, key());
-  assert.equal((await waiter.post(`/api/pos/visits/${visitId}/close`)).status, 200);
+  // Fully paid: the table frees itself, which closes the visit for every phone.
+  assert.equal((await boss.get(`/api/pos/visits/${visitId}`)).body.status, 'closed');
   assert.equal((await order(phone1)).status, 401);
   assert.equal((await phone2.get(`/api/client/tables/${qrToken}/visit`)).status, 401);
   // the next occupation has a new visit and a new code; old phones are not members

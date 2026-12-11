@@ -2,6 +2,8 @@
 // Turns the typed document lines produced by the server (src/data/receipts.ts) into printer bytes.
 // Text is sent in Windows-1252 (ESC t 16) so French accents print correctly.
 
+import { RECEIPT_LOGO } from './receipt-logo.mjs';
+
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -50,6 +52,13 @@ const qrBytes = (data) => {
   ];
 };
 
+// Raster picture (GS v 0), centred: the café logo at the top of customer tickets.
+const logoBytes = () => {
+  const { width, height, raster } = RECEIPT_LOGO;
+  const bytesPerRow = Math.ceil(width / 8);
+  return [GS, 0x76, 0x30, 0, bytesPerRow & 0xff, bytesPerRow >> 8, height & 0xff, height >> 8, ...Buffer.from(raster, 'base64')];
+};
+
 // document: { lines, beep?, openDrawer? } — returns a Buffer ready for the printer.
 export const encodeDocument = (document, { paperWidth = 80, cut = true } = {}) => {
   const out = [ESC, 0x40, ESC, 0x74, 16]; // init, code page WPC1252
@@ -94,6 +103,10 @@ export const encodeDocument = (document, { paperWidth = 80, cut = true } = {}) =
       case 'qr':
         align('center');
         out.push(...qrBytes(l.data), 0x0a);
+        break;
+      case 'logo':
+        align('center');
+        out.push(...logoBytes(), 0x0a);
         break;
       case 'feed':
         out.push(ESC, 0x64, Math.min(10, l.lines ?? 1));
