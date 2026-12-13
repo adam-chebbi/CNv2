@@ -111,6 +111,8 @@ test('the customer API answers only through the public site', async () => {
     const viaSite = await fetch(`${ctx.baseUrl}/api/client/menu`, { headers: { 'x-vitrine-key': 'secret-de-test' } });
     assert.equal(viaSite.status, 200);
     assert.equal((await direct.get('/api/client/ready-board')).status, 200, 'the café screens keep working');
+    const picture = await (await fetch(`${ctx.baseUrl}/api/client/images/no-such-article`)).json() as { error?: { message?: string } };
+    assert.notEqual(picture.error?.message, 'Not found', 'the register can load product pictures');
   } finally {
     delete process.env.VITRINE_PROXY_KEY;
   }

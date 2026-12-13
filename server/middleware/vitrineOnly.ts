@@ -7,8 +7,9 @@ import type { NextFunction, Request, Response } from 'express';
 // (development, tests): open, as before.
 
 const HEADER = 'x-vitrine-key';
-// The café's own screens (ready board, customer display) run on the system address.
-const STAFF_SCREEN = /^\/(ready-board|display\/[^/]+)$/;
+// The café's own screens (ready board, customer display) run on the system address, and so do the
+// product pictures the register and the waiter screens show (the same ones as the public menu).
+const STAFF_SCREEN = /^\/(ready-board|display\/[^/]+|images\/[^/]+)$/;
 
 const same = (a: string, b: string): boolean => {
   const x = Buffer.from(a);
