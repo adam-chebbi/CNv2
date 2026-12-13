@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRightLeft, Banknote, Bell, ClipboardList, Hand, KeyRound, Merge, MoreHorizontal, Printer, Receipt, RotateCcw, Send, ShoppingBag, Split, Trash2, Users, Utensils, X, Zap,
+  ArrowLeft, ArrowRightLeft, Banknote, Bell, ChevronRight, ClipboardList, Hand, History, KeyRound, Merge, MoreHorizontal, PauseCircle, Printer, Receipt, RotateCcw, Send, ShoppingBag, Split, Trash2, Users, Utensils, X, Zap,
 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import type { PosSettings } from '../../data/posSettings';
 import type { CartLineInput, DiscountRule } from '../../data/pricing';
-import { computeCart } from '../../data/pricing';
+import { computeCart, tunisClock } from '../../data/pricing';
 import { newIdempotencyKey, usePosEvents } from '../../hooks/usePosEvents';
-import { posApi, type CashSessionDetail, type OrderLine, type PosCatalog, type SaleDetail } from '../api';
-import { addLine, CartLines, ProductGrid, toPricingCatalog } from '../CartComposer';
+import { posApi, type CashSessionDetail, type OrderLine, type PosCatalog, type SaleDetail, type SaleSummary } from '../api';
+import { addLine, CartLines, ProductGrid, toPricingCatalog, type GridTab } from '../CartComposer';
 import { PREP_LABELS, PREP_TONES } from '../labels';
 import { isNetworkError } from '../offline';
 import { OfflineSaleModal } from '../OfflineRegister';
@@ -17,6 +17,38 @@ import { TableTransferModal } from '../TableTransfer';
 import { printBill } from '../ticket';
 import { CancelRequestModal, QrPendingBanner, VisitPanel } from '../VisitPanel';
 import { Badge, Btn, cx, elapsed, ErrorNote, Loading, Modal, Money, time, useAction, useLoader, useNow } from '../ui';
+
+// A short list of counter tickets (on hold or paid today) in the products column. One big row per
+// ticket: number and time on the left, amount and the action on the right.
+const SalesList: React.FC<{ rows: SaleSummary[] | null; loading: boolean; error: string | null; empty: string; action: string; onOpen: (id: string) => void }> = ({ rows, loading, error, empty, action, onOpen }) => {
+  if (error) return <ErrorNote message={error} />;
+  if (loading && !rows) return <Loading />;
+  if (!rows || rows.length === 0) return <p className="text-sm text-gray-500 text-center py-10 px-4">{empty}</p>;
+  return (
+    <ul className="space-y-2">
+      {rows.map((s) => (
+        <li key={s.id}>
+          <button onClick={() => onOpen(s.id)} className="w-full min-h-[64px] rounded-xl border border-gray-200 bg-white px-3 py-2 flex items-center gap-3 text-left hover:border-emerald-400 active:scale-[0.99] transition">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 flex items-center justify-center text-gray-600">
+              {s.serviceType === 'takeaway' ? <ShoppingBag size={18} /> : <Utensils size={18} />}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-bold truncate">{s.ticketNumber ?? 'Ticket sans numéro'}</span>
+              <span className="block text-xs text-gray-500 truncate">
+                {time(s.completedAt ?? s.createdAt)} · {s.serviceType === 'takeaway' ? 'À emporter' : 'Sur place'}
+                {s.reprintCount > 0 ? ` · ${s.reprintCount} duplicata${s.reprintCount > 1 ? 's' : ''}` : ''}
+              </span>
+            </span>
+            <span className="shrink-0 text-right">
+              <Money mil={s.status === 'open' ? s.totalMil - s.paidMil : s.totalMil} className="block text-base font-extrabold tabular-nums" />
+              <span className="text-xs font-semibold text-emerald-700 inline-flex items-center gap-0.5">{action} <ChevronRight size={13} /></span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 // Caisse — screen B: products on the left (the only part that scrolls), the ticket on the right,
 // main buttons fixed at the bottom. Same screen for a table and for the comptoir (takeaway).
@@ -124,6 +156,18 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
   const actions = useLoader(() => (isTable && hasPermission('actions:view') ? posApi.actions() : Promise.resolve([])), [isTable ? target.visitId : 'counter']);
   usePosEvents(['actions.changed'], () => isTable && void actions.reload());
   const v = visit.data;
+  // Comptoir: tickets left unpaid ("En attente") and today's paid sales ("Récentes").
+  const canHistory = !isTable && hasPermission('pos:history');
+  const onHold = useLoader(() => (canHistory ? posApi.searchSales({ status: 'open' }) : Promise.resolve([] as SaleSummary[])), ['hold']);
+  const recent = useLoader(() => (canHistory ? posApi.searchSales({ date: tunisClock(new Date()).date }) : Promise.resolve([] as SaleSummary[])), ['recent']);
+  usePosEvents(['orders.changed', 'cash.changed'], () => {
+    if (!canHistory) return;
+    void onHold.reload();
+    void recent.reload();
+  }, 30_000);
+  const holdRows = (onHold.data ?? []).filter((s) => !s.tableName && s.totalMil > s.paidMil).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const recentRows = (recent.data ?? []).filter((s) => s.status === 'completed').sort((a, b) => (b.completedAt ?? b.createdAt).localeCompare(a.completedAt ?? a.createdAt)).slice(0, 40);
+  const [viewing, setViewing] = useState<SaleDetail | null>(null);
   useEffect(() => {
     if (v && v.status === 'closed') onBack(`Table ${v.table.name} libérée.`);
   }, [v?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -425,26 +469,6 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
     <div className="flex-1 min-h-0 flex">
       {/* Products */}
       <div className="flex-1 min-w-0 flex flex-col p-1.5 sm:p-3 gap-2">
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <Btn className="!px-2.5 sm:!px-3.5 min-w-[44px]" onClick={() => onBack()} aria-label="Retour au plan de salle" title="Plan (F1 / Échap)">
-            <ArrowLeft size={18} /> <span className="hidden sm:inline">Plan</span>
-          </Btn>
-          <span className="flex-1 min-w-0" />
-          <button
-            onClick={() => toggleRush()}
-            aria-pressed={rush}
-            aria-label="Mode rush"
-            title={rush ? 'Mode rush activé : un appui ajoute la taille par défaut' : 'Mode rush : ajouter sans ouvrir la fenêtre des tailles'}
-            className={cx('min-h-[44px] min-w-[44px] justify-center px-2 sm:px-3 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 border', rush ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 text-gray-600')}
-          >
-            <Zap size={15} /> <span className="hidden sm:inline">Rush</span>
-          </button>
-          {pendingQty > 0 && (
-            <button onClick={() => setPendingQty(0)} className="min-h-[44px] px-3 rounded-xl bg-gray-900 text-white text-sm font-bold" title="Quantité du prochain produit (touchez pour annuler)">
-              × {pendingQty}
-            </button>
-          )}
-        </div>
         <ErrorNote message={error ?? visit.error} onClose={() => setError(null)} />
         <div className="flex-1 min-h-0">
           <ProductGrid
@@ -457,6 +481,66 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             rush={rush}
             onAdd={add}
             onLongPress={canToggleAvailability ? (a) => void toggleAvailability(a.id, a.availability) : undefined}
+            toolbarStart={
+              <Btn className="!px-2.5 sm:!px-3.5 min-w-[48px] min-h-[48px] shrink-0" onClick={() => onBack()} aria-label="Retour au plan de salle" title="Plan (F1 / Échap)">
+                <ArrowLeft size={18} /> <span className="hidden @[620px]:inline">Plan</span>
+              </Btn>
+            }
+            toolbarEnd={
+              <>
+                {pendingQty > 0 && (
+                  <button onClick={() => setPendingQty(0)} className="shrink-0 min-h-[48px] px-3 rounded-xl bg-gray-900 text-white text-sm font-bold" title="Quantité du prochain produit (touchez pour annuler)">
+                    × {pendingQty}
+                  </button>
+                )}
+                <button
+                  onClick={() => toggleRush()}
+                  aria-pressed={rush}
+                  aria-label="Mode rush"
+                  title={rush ? 'Mode rush activé : un appui ajoute la taille par défaut, les tailles sont sur la carte' : 'Mode rush : ajouter sans ouvrir la fenêtre des tailles'}
+                  className={cx('shrink-0 min-h-[48px] min-w-[48px] justify-center px-2 @[620px]:px-3 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 border transition', rush ? 'bg-amber-500 text-white border-amber-500' : 'border-gray-200 bg-white text-gray-600')}
+                >
+                  <Zap size={16} /> <span className="hidden @[620px]:inline">Rush</span>
+                </button>
+              </>
+            }
+            extraTabs={
+              canHistory
+                ? ([
+                    {
+                      id: 'hold',
+                      label: 'En attente',
+                      icon: PauseCircle,
+                      count: holdRows.length,
+                      render: () => (
+                        <SalesList
+                          rows={holdRows}
+                          loading={onHold.loading}
+                          error={onHold.error}
+                          empty="Aucun ticket en attente. Un ticket du comptoir fermé sans encaissement revient ici."
+                          action="Encaisser"
+                          onOpen={(id) => run(async () => { setUnpaid(null); setPaying(await posApi.sale(id)); })}
+                        />
+                      ),
+                    },
+                    {
+                      id: 'recent',
+                      label: 'Récentes',
+                      icon: History,
+                      render: () => (
+                        <SalesList
+                          rows={recentRows}
+                          loading={recent.loading}
+                          error={recent.error}
+                          empty="Aucune vente encaissée aujourd’hui."
+                          action="Voir / réimprimer"
+                          onOpen={(id) => run(async () => setViewing(await posApi.sale(id)))}
+                        />
+                      ),
+                    },
+                  ] satisfies GridTab[])
+                : []
+            }
           />
         </div>
       </div>
@@ -481,6 +565,10 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
             if (!isTable && !settled) setUnpaid(paying);
             setPaying(null);
             onSessionChanged();
+            if (canHistory) {
+              void onHold.reload();
+              void recent.reload();
+            }
             if (isTable) {
               void visit.reload().then(() => undefined);
               // Fully paid table: back to the plan.
@@ -492,6 +580,7 @@ export const OrderScreen: React.FC<Props> = ({ target, catalog, discounts, favor
           }}
         />
       )}
+      {viewing && <PaymentPanel sale={viewing} sessionId={session?.id ?? null} registerId={registerId} onClose={() => { setViewing(null); void recent.reload(); }} />}
       {offline && session && preview && (
         <OfflineSaleModal
           cart={preview}

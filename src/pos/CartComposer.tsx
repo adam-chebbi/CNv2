@@ -1,5 +1,5 @@
 import React, { useMemo, useState, type RefObject } from 'react';
-import { CakeSlice, Coffee, CupSoda, GlassWater, IceCreamCone, Leaf, Minus, Plus, Sandwich, Search, ShoppingCart, Star, Trash2, UtensilsCrossed, Wine } from 'lucide-react';
+import { CakeSlice, Coffee, CupSoda, GlassWater, IceCreamCone, LayoutGrid, Leaf, Minus, Package, Plus, Sandwich, Search, ShoppingCart, Star, Trash2, UtensilsCrossed, Wine, X } from 'lucide-react';
 import type { CartLineInput, PricedArticle, PricingCatalog } from '../data/pricing';
 import { priceLine } from '../data/pricing';
 import type { PosCatalog } from './api';
@@ -149,6 +149,15 @@ const familyIcon = (name: string, category: string): React.ComponentType<{ size?
   return UtensilsCrossed;
 };
 
+// Extra tab of the register's product section (tickets on hold, recent sales…), drawn by the caller.
+export interface GridTab {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  count?: number;
+  render: () => React.ReactNode;
+}
+
 export const ProductGrid: React.FC<{
   catalog: PosCatalog;
   onAdd: (line: CartLineInput) => void;
@@ -157,17 +166,22 @@ export const ProductGrid: React.FC<{
   searchRef?: RefObject<HTMLInputElement | null>;
   // Quantity of each product already in the ticket, shown on its tile.
   counts?: Map<string, number>;
-  // Caisse: fills its box, only the product list scrolls; photo cards; "Favoris" tab.
+  // Caisse: fills its box, only the list scrolls; search bar, tabs, photo cards, "Favoris".
   fill?: boolean;
   favorites?: string[];
   // Quantity typed on the keyboard before tapping a product ("3" then Croissant).
   pendingQty?: number;
-  // Rush mode: a tap adds the default size at once, sizes are small chips on the tile.
+  // Rush mode: a tap adds the default size at once; every size is a big chip inside the card.
   rush?: boolean;
-}> = ({ catalog, onAdd, allowInstruction = true, onLongPress, searchRef, counts, fill, favorites, pendingQty, rush = false }) => {
+  // Caisse: buttons on each side of the search field (Plan, Rush…) and extra tabs.
+  toolbarStart?: React.ReactNode;
+  toolbarEnd?: React.ReactNode;
+  extraTabs?: GridTab[];
+}> = ({ catalog, onAdd, allowInstruction = true, onLongPress, searchRef, counts, fill, favorites, pendingQty, rush = false, toolbarStart, toolbarEnd, extraTabs = [] }) => {
   const pricing = useMemo(() => toPricingCatalog(catalog), [catalog]);
   const favs = useMemo(() => (favorites ?? []).filter((id) => catalog.articles.some((a) => a.id === id && a.availability !== 'hidden')), [favorites, catalog]);
   const [category, setCategory] = useState<string>(() => (fill && favs.length > 0 ? '__fav' : ''));
+  const [tab, setTab] = useState<string>('items');
   const [query, setQuery] = useState('');
   const [picking, setPicking] = useState<PricedArticle | null>(null);
   const categories = catalog.categories.filter((c) => catalog.articles.some((a) => a.category === c));
@@ -191,6 +205,11 @@ export const ProductGrid: React.FC<{
     if (a.availability !== 'available') return;
     onAdd({ articleId: a.id, quantity: Math.max(1, pendingQty ?? 1), variantId });
   };
+  const pickCategory = (id: string) => {
+    setCategory(id);
+    setQuery('');
+    setTab('items');
+  };
 
   const countOf = (id: string) => (id === '__fav' ? favs.length : id === '' ? catalog.articles.length : catalog.articles.filter((a) => a.category === id).length);
   const chip = (id: string, label: React.ReactNode) => {
@@ -198,137 +217,252 @@ export const ProductGrid: React.FC<{
     return (
       <button
         key={id}
-        onClick={() => {
-          setCategory(id);
-          setQuery('');
-        }}
+        onClick={() => pickCategory(id)}
         aria-pressed={on}
         className={cx(
-          'shrink-0 px-4 min-h-[44px] rounded-full text-sm font-semibold border transition cursor-pointer',
-          // The Caisse on a wide screen: one column of large category buttons, as on a terminal.
-          fill && 'lg:w-full lg:rounded-xl lg:min-h-[56px] lg:px-3 lg:flex lg:items-center lg:justify-between lg:gap-2 lg:text-left',
+          'shrink-0 px-4 min-h-[44px] rounded-full text-sm font-semibold border transition cursor-pointer inline-flex items-center gap-2',
           on ? 'bg-gray-900 text-white border-gray-900' : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300'
         )}
       >
-        <span className="lg:line-clamp-2 lg:leading-tight">{label}</span>
-        {fill && <span className={cx('hidden lg:inline text-xs font-bold tabular-nums', on ? 'text-gray-300' : 'text-gray-400')}>{countOf(id)}</span>}
+        {label}
+        {fill && <span className={cx('text-xs font-bold tabular-nums', on ? 'text-gray-300' : 'text-gray-400')}>{countOf(id)}</span>}
       </button>
     );
   };
 
-  return (
-    <div className={cx(fill ? 'flex flex-col h-full min-h-0 gap-2' : 'space-y-3')}>
-      <div className={cx(fill && 'flex flex-col gap-2 shrink-0')}>
-        <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            ref={searchRef}
-            className={cx(inputCls, 'pl-9')}
-            placeholder={searchRef ? 'Rechercher un produit…  (F2)' : 'Rechercher un produit…'}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              // Enter adds the only match, Escape clears the search.
-              if (e.key === 'Enter' && visible.length === 1) {
-                choose(visible[0]);
-                setQuery('');
-              }
-              if (e.key === 'Escape') setQuery('');
-            }}
-          />
-        </div>
-        {!fill && (
-          <div className={cx('flex gap-2 overflow-x-auto pb-1', q && 'opacity-40')}>
-            {chip('', 'Tout')}
-            {categories.map((c) => chip(c, c))}
+  const searchBox = (
+    <div className={cx('relative min-w-0', fill ? 'order-last basis-full @[380px]:order-none @[380px]:basis-0 @[380px]:flex-1' : 'flex-1')}>
+      <Search size={fill ? 18 : 16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+      <input
+        ref={searchRef}
+        type="search"
+        aria-label="Rechercher un produit"
+        className={cx(inputCls, fill ? 'pl-10 pr-11 min-h-[48px] text-base' : 'pl-9')}
+        placeholder={fill ? 'Rechercher' : 'Rechercher un produit…'}
+        title={searchRef ? 'Rechercher un produit (F2)' : undefined}
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          if (e.target.value) setTab('items');
+        }}
+        onKeyDown={(e) => {
+          // Enter adds the only match, Escape clears the search.
+          if (e.key === 'Enter' && visible.length === 1) {
+            choose(visible[0]);
+            setQuery('');
+          }
+          if (e.key === 'Escape') setQuery('');
+        }}
+      />
+      {fill && query && (
+        <button onClick={() => setQuery('')} aria-label="Effacer la recherche" className="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700">
+          <X size={18} />
+        </button>
+      )}
+    </div>
+  );
+
+  const photo = (a: PricedArticle, off: boolean, cls: string) => (
+    <span className={cx('block w-full shrink-0 overflow-hidden', cls)} style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
+      {a.imageUrl ? (
+        <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('w-full h-full object-cover', off && 'grayscale opacity-60')} />
+      ) : (
+        (() => {
+          const FamilyIcon = familyIcon(a.name, a.category);
+          return (
+            <span className="w-full h-full flex items-center justify-center text-gray-700/60" title={initials(a.name)}>
+              <FamilyIcon size={30} />
+            </span>
+          );
+        })()
+      )}
+    </span>
+  );
+
+  // One product = one card. In rush mode the sizes are part of the card (never below it), so a row
+  // grows with its tallest card and nothing ever slides under the next product.
+  const card = (a: PricedArticle) => {
+    const inTicket = counts?.get(a.id) ?? 0;
+    const off = a.availability !== 'available';
+    const sizeChips = rush && !off && a.variants.length > 1;
+    return (
+      <div
+        key={a.id}
+        className={cx(
+          'relative rounded-xl border overflow-hidden flex flex-col transition',
+          off ? 'border-gray-100 bg-gray-50 text-gray-400' : inTicket ? 'border-emerald-500 ring-1 ring-emerald-500 bg-white' : 'border-gray-200 bg-white hover:border-emerald-400'
+        )}
+      >
+        <button
+          onClick={() => choose(a)}
+          onContextMenu={(e) => {
+            if (onLongPress) {
+              e.preventDefault();
+              onLongPress(a);
+            }
+          }}
+          disabled={off && !onLongPress}
+          aria-label={`${a.name}${off ? ' — épuisé' : ''}${sizeChips ? ` — ${a.variants[0].label} par défaut` : ''}`}
+          className={cx('relative text-left flex flex-col flex-1 active:scale-[0.98] transition', off && 'cursor-not-allowed', fill ? 'min-h-[104px] sm:min-h-[128px]' : 'min-h-[84px] p-3')}
+        >
+          {fill && photo(a, off, sizeChips ? 'h-14 sm:h-16' : 'h-14 sm:h-[72px] lg:h-20')}
+          <span className={cx('flex flex-col flex-1', fill && 'px-2.5 py-2')}>
+            <span className="block text-sm font-semibold leading-tight line-clamp-2 pr-6">{a.name}</span>
+            <span className={cx('block mt-auto pt-1', off ? 'text-xs font-semibold' : 'text-sm font-bold text-emerald-700')}>{off ? 'Épuisé' : <Money mil={a.unitPriceMil} />}</span>
+          </span>
+          {inTicket > 0 && (
+            <span className="absolute top-2 right-2 min-w-[26px] h-[26px] px-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shadow" aria-label={`${inTicket} dans le ticket`}>
+              {inTicket}
+            </span>
+          )}
+        </button>
+        {sizeChips && (
+          <div className="grid grid-cols-2 gap-1 p-1.5 pt-0" role="group" aria-label={`Tailles de ${a.name}`}>
+            {a.variants.map((v, i) => (
+              <button
+                key={v.id}
+                onClick={() => chooseVariant(a, v.id)}
+                title={`${a.name} — ${v.label}`}
+                className={cx(
+                  'min-h-[44px] min-w-0 px-1 rounded-lg border text-[13px] font-bold leading-tight break-words active:scale-[0.97] transition',
+                  i === 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-200 bg-gray-50 text-gray-800 hover:border-emerald-400',
+                  a.variants.length % 2 === 1 && i === a.variants.length - 1 && 'col-span-2'
+                )}
+              >
+                {v.label}
+              </button>
+            ))}
           </div>
         )}
       </div>
-      <div className={cx(fill && 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2 lg:gap-3')}>
-      {fill && (
-        <div className={cx('shrink-0 flex gap-2 overflow-x-auto pb-1 no-scrollbar lg:flex-col lg:w-36 xl:w-44 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:pb-2', q && 'opacity-40')}>
+    );
+  };
+
+  const productList = (
+    <>
+      {visible.length === 0 && <p className="text-sm text-gray-400 text-center py-10">{q ? 'Aucun produit ne correspond.' : 'Aucun produit dans cette catégorie.'}</p>}
+      <div
+        className={cx(
+          'grid gap-2',
+          !fill
+            ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4'
+            : rush
+              ? 'grid-cols-[repeat(auto-fill,minmax(148px,1fr))] @[640px]:grid-cols-[repeat(auto-fill,minmax(164px,1fr))]'
+              : 'grid-cols-[repeat(auto-fill,minmax(104px,1fr))] @[480px]:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]'
+        )}
+      >
+        {visible.map(card)}
+      </div>
+    </>
+  );
+
+  const picker = picking && (
+    <OptionPicker
+      article={picking}
+      catalog={pricing}
+      allowInstruction={allowInstruction}
+      initialQuantity={pendingQty ?? 1}
+      onCancel={() => setPicking(null)}
+      onAdd={(line) => {
+        onAdd(line);
+        setPicking(null);
+      }}
+    />
+  );
+
+  // Composer of a table outside the Caisse: search, family chips and the list.
+  if (!fill)
+    return (
+      <div className="space-y-3">
+        {searchBox}
+        <div className={cx('flex gap-2 overflow-x-auto pb-1', q && 'opacity-40')}>
+          {chip('', 'Tout')}
+          {categories.map((c) => chip(c, c))}
+        </div>
+        {productList}
+        {picker}
+      </div>
+    );
+
+  // Caisse: search bar, then tabs (Produits, Catégories, and what the caller adds), then one
+  // scrolling area. Tabs show icon + word side by side when there is room, stacked otherwise.
+  const tabs: GridTab[] = [
+    { id: 'items', label: 'Produits', icon: Package, render: () => productList },
+    {
+      id: 'categories',
+      label: 'Catégories',
+      icon: LayoutGrid,
+      render: () => (
+        <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(132px,1fr))] @[560px]:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
+          {[...(favs.length > 0 ? ['__fav'] : []), '', ...categories].map((c) => {
+            const sample = c === '__fav' ? catalog.articles.find((a) => a.id === favs[0]) : catalog.articles.find((a) => (!c || a.category === c) && a.imageUrl) ?? catalog.articles.find((a) => !c || a.category === c);
+            const on = category === c;
+            return (
+              <button
+                key={c || '__all'}
+                onClick={() => pickCategory(c)}
+                aria-pressed={on}
+                className={cx('rounded-xl border overflow-hidden text-left flex flex-col bg-white active:scale-[0.98] transition', on ? 'border-gray-900 ring-1 ring-gray-900' : 'border-gray-200 hover:border-emerald-400')}
+              >
+                {sample ? photo(sample, false, 'h-20 @[560px]:h-24') : <span className="block h-20 bg-gray-100" />}
+                <span className="px-3 py-2.5 flex items-center gap-2 min-h-[52px]">
+                  {c === '__fav' && <Star size={15} className="shrink-0 text-amber-500" />}
+                  <span className="flex-1 min-w-0 text-sm font-bold leading-tight line-clamp-2">{c === '__fav' ? 'Favoris' : c || 'Tous les produits'}</span>
+                  <span className="shrink-0 min-w-[28px] h-7 px-2 rounded-full bg-gray-100 text-xs font-bold tabular-nums flex items-center justify-center text-gray-600">{countOf(c)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ),
+    },
+    ...extraTabs,
+  ];
+  const current = tabs.find((t) => t.id === tab) ?? tabs[0];
+
+  return (
+    <div className="@container flex flex-col h-full min-h-0 gap-2">
+      {/* Narrow column (phone): Plan and Rush on one line, the search under them. */}
+      <div className="flex flex-wrap @[380px]:flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
+        {toolbarStart}
+        {searchBox}
+        {toolbarEnd && <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto @[380px]:ml-0">{toolbarEnd}</div>}
+      </div>
+      <div role="tablist" aria-label="Affichage" className={cx('shrink-0 grid gap-1 p-1 rounded-2xl bg-gray-100', tabs.length > 2 ? 'grid-cols-2 @[380px]:grid-cols-4' : 'grid-cols-2')}>
+        {tabs.map((t) => {
+          const on = t.id === current.id;
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(t.id)}
+              className={cx(
+                'relative min-h-[48px] min-w-0 px-1 rounded-xl flex flex-col @[520px]:flex-row items-center justify-center gap-0.5 @[520px]:gap-2 text-[11px] @[520px]:text-sm font-semibold transition',
+                on ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+              )}
+            >
+              <Icon size={17} className="shrink-0" />
+              <span className="truncate max-w-full">{t.label}</span>
+              {t.count ? (
+                <span className="absolute top-1 right-1 @[520px]:static min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{t.count}</span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      {current.id === 'items' && (
+        <div className={cx('shrink-0 flex gap-2 overflow-x-auto pb-1 no-scrollbar', q && 'opacity-40')}>
           {favs.length > 0 && chip('__fav', <span className="inline-flex items-center gap-1.5"><Star size={14} /> Favoris</span>)}
           {chip('', 'Tout')}
           {categories.map((c) => chip(c, c))}
         </div>
       )}
-      <div className={cx(fill && 'flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain -mx-1 px-1 pb-2')}>
-        {visible.length === 0 && <p className="text-sm text-gray-400 text-center py-10">Aucun produit ne correspond.</p>}
-        <div className={cx('grid gap-2', fill ? 'grid-cols-[repeat(auto-fill,minmax(100px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(124px,1fr))]' : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4')}>
-          {visible.map((a) => {
-            const inTicket = counts?.get(a.id) ?? 0;
-            const off = a.availability !== 'available';
-            const sizeChips = rush && !off && a.variants.length > 1;
-            return (
-              <div key={a.id} className="relative flex flex-col">
-              <button
-                onClick={() => choose(a)}
-                onContextMenu={(e) => {
-                  if (onLongPress) {
-                    e.preventDefault();
-                    onLongPress(a);
-                  }
-                }}
-                className={cx(
-                  'relative rounded-xl border text-left transition active:scale-[0.97] overflow-hidden flex flex-col',
-                  fill ? 'min-h-[104px] sm:min-h-[128px]' : 'min-h-[84px] p-3',
-                  off ? 'border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed' : inTicket ? 'border-emerald-500 ring-1 ring-emerald-500 bg-white' : 'border-gray-200 bg-white hover:border-emerald-400'
-                )}
-              >
-                {fill && (
-                  <span className="block h-14 sm:h-[72px] lg:h-20 w-full shrink-0 overflow-hidden" style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
-                    {a.imageUrl ? (
-                      <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('w-full h-full object-cover', off && 'grayscale opacity-60')} />
-                    ) : (
-                      (() => {
-                        const FamilyIcon = familyIcon(a.name, a.category);
-                        return (
-                          <span className="w-full h-full flex items-center justify-center text-gray-700/60" title={initials(a.name)}>
-                            <FamilyIcon size={30} />
-                          </span>
-                        );
-                      })()
-                    )}
-                  </span>
-                )}
-                <span className={cx('flex flex-col flex-1', fill && 'px-2.5 py-2')}>
-                  <span className="block text-sm font-semibold leading-tight line-clamp-2 pr-6">{a.name}</span>
-                  <span className={cx('block mt-auto pt-1', off ? 'text-xs font-semibold' : 'text-sm font-bold text-emerald-700')}>{off ? 'Épuisé' : <Money mil={a.unitPriceMil} />}</span>
-                </span>
-                {inTicket > 0 && (
-                  <span className="absolute top-2 right-2 min-w-[26px] h-[26px] px-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shadow" aria-label={`${inTicket} dans le ticket`}>
-                    {inTicket}
-                  </span>
-                )}
-              </button>
-              {sizeChips && (
-                <div className="flex gap-1 mt-1" role="group" aria-label={`Tailles de ${a.name}`}>
-                  {a.variants.map((v) => (
-                    <button key={v.id} onClick={() => chooseVariant(a, v.id)} className="flex-1 min-h-[44px] rounded-lg border border-gray-200 bg-white text-xs font-bold hover:border-emerald-400 active:scale-[0.97]" title={`${a.name} ${v.label}`}>
-                      {v.label.length > 6 ? v.label.slice(0, 5) + '.' : v.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              </div>
-            );
-          })}
-        </div>
+      <div role="tabpanel" aria-label={current.label} className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain -mx-1 px-1 pb-2">
+        {current.render()}
       </div>
-      </div>
-      {picking && (
-        <OptionPicker
-          article={picking}
-          catalog={pricing}
-          allowInstruction={allowInstruction}
-          initialQuantity={pendingQty ?? 1}
-          onCancel={() => setPicking(null)}
-          onAdd={(line) => {
-            onAdd(line);
-            setPicking(null);
-          }}
-        />
-      )}
+      {picker}
     </div>
   );
 };
