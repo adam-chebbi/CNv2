@@ -92,7 +92,8 @@ const label = (text: string, sub?: string, accent?: string | null): THREE.Sprite
   map.generateMipmaps = true;
   map.minFilter = THREE.LinearMipmapLinearFilter;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
-  sprite.scale.set(0.6, 0.3, 1);
+  // Readable from across the room on a tablet: about a table's width.
+  sprite.scale.set(1.15, 0.575, 1);
   sprite.renderOrder = 10;
   return sprite;
 };
@@ -223,7 +224,7 @@ const buildTable = (t: PlanTable, l: TableLook, assets: FloorAsset[]): THREE.Gro
   const holder = new THREE.Group();
   holder.add(g);
   const tag = label(t.name, l.lines?.[0], l.halo ?? null);
-  tag.position.y = 1.45;
+  tag.position.y = 1.6;
   holder.add(tag);
   holder.position.set((t.x + t.width / 2) * M, 0, (t.y + t.height / 2) * M);
   holder.userData.tableId = t.id;

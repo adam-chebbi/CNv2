@@ -66,7 +66,25 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
   const press = useRef<{ timer: number; fired: boolean } | null>(null);
   const [dropping, setDropping] = useState(false);
   const svgRef = useRef<SVGSVGElement>(null);
-  const fit = useMemo(() => ({ x: -MARGIN, y: -MARGIN, w: geometry.widthCm + MARGIN * 2, h: geometry.depthCm + MARGIN * 2 }), [geometry.widthCm, geometry.depthCm]);
+  // Service view (fixed, not the designer): the plan turns a quarter when its shape fights the
+  // screen's (a long room on a portrait tablet or phone), so the tables stay big enough to touch.
+  const service = Boolean(fixed) && !editable;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || !service) return;
+    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [service]);
+  const W = geometry.widthCm;
+  const Dp = geometry.depthCm;
+  const turn = service && box.w > 0 && ((W / Dp > 1.15 && box.h / box.w > 1.15) || (Dp / W > 1.15 && box.w / box.h > 1.15)) ? 90 : 0;
+  const fit = useMemo(
+    () => (turn ? { x: -(Dp + MARGIN), y: -MARGIN, w: Dp + MARGIN * 2, h: W + MARGIN * 2 } : { x: -MARGIN, y: -MARGIN, w: W + MARGIN * 2, h: Dp + MARGIN * 2 }),
+    [W, Dp, turn]
+  );
   const [view, setView] = useState(fit);
   useEffect(() => setView(fit), [fit]);
   const drag = useRef<{ kind: 'pan' | 'item'; sel?: NonNullable<Selection>; start: { x: number; y: number }; origin: { x: number; y: number }; moved: boolean } | null>(null);
@@ -139,7 +157,21 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
     materials.set(m.key, m);
     return `url(#mat-${cssId(m.key)})`;
   };
-  const floorFill = fillOf(geometry.floorMaterial, '#efe7dc');
+  const floorFill = service ? '#F2F3F0' : fillOf(geometry.floorMaterial, '#efe7dc');
+  // Plan units per screen pixel: text and touch zones keep a real size whatever the room's size.
+  const k = service && box.w > 0 ? Math.max(view.w / box.w, view.h / box.h) : 1;
+  const px = (n: number) => n * k;
+  // In service, decor is background: only what helps to find one's way keeps its colour and name.
+  const LANDMARKS = new Set(['bar', 'counter', 'door', 'window', 'wall', 'zone']);
+  // A label reads upright when it fits across; otherwise it runs along the element's long side.
+  const labelFit = (el: FloorElement): { size: number; transform?: string } => {
+    const len = (el.label?.length ?? 4) * 0.62;
+    const across = (turn + el.rotation) % 180 === 0 ? el.width : el.height;
+    const upright = Math.min(px(15), across / len, Math.min(el.width, el.height) * 0.6);
+    if (upright >= px(11)) return { size: upright, transform: `rotate(${-(turn + el.rotation)} ${el.width / 2} ${el.height / 2})` };
+    const along = Math.min(px(15), Math.max(el.width, el.height) / len, Math.min(el.width, el.height) * 0.6);
+    return { size: along, transform: el.height > el.width ? `rotate(-90 ${el.width / 2} ${el.height / 2})` : undefined };
+  };
   const bgUrl = showBackground ? backgroundUrl(geometry.backgroundAssetId, assets) : null;
   const bgSize = useImageSize(bgUrl);
   const selected = (type: 'table' | 'element', id: string) => selection?.type === type && selection.id === id;
@@ -222,15 +254,25 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
         body = <rect width={w} height={h} rx={el.kind === 'wall' ? 0 : 6} fill={fill} stroke={el.kind === 'wall' ? 'none' : '#00000033'} strokeWidth={2} />;
     }
     return (
-      <g key={el.id} data-sel={`element:${el.id}`} transform={`translate(${el.x} ${el.y}) rotate(${el.rotation} ${w / 2} ${h / 2})`} {...common}>
+      <g key={el.id} data-sel={`element:${el.id}`} transform={`translate(${el.x} ${el.y}) rotate(${el.rotation} ${w / 2} ${h / 2})`} opacity={service && !LANDMARKS.has(el.kind) && !active ? 0.3 : 1} {...common}>
         {body}
-        {el.label && el.kind !== 'wall' && Math.min(w, h) >= 40 && (
-          <text x={w / 2} y={h / 2} textAnchor="middle" dominantBaseline="central" fontSize={Math.min(18, h / 2.5)} fill="#3b2f26" style={{ pointerEvents: 'none' }}>
+        {el.label && el.kind !== 'wall' && Math.min(w, h) >= 40 && (!service || active || el.kind === 'bar' || el.kind === 'counter' || el.kind === 'zone') && (
+          <text
+            x={w / 2}
+            y={h / 2}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontSize={service ? labelFit(el).size : Math.min(18, h / 2.5)}
+            fontWeight={service ? 700 : 400}
+            fill={active ? '#173f29' : '#3b2f26'}
+            transform={service ? labelFit(el).transform : undefined}
+            style={{ pointerEvents: 'none' }}
+          >
             {el.label}
           </text>
         )}
         {isSel && <rect x={-6} y={-6} width={w + 12} height={h + 12} fill="none" stroke="#059669" strokeWidth={3} strokeDasharray="8 6" />}
-        {active && <rect x={-4} y={-4} width={w + 8} height={h + 8} rx={10} fill="none" stroke="#059669" strokeWidth={4} />}
+        {active && <rect x={-4} y={-4} width={w + 8} height={h + 8} rx={10} fill="#A4DEC2" fillOpacity={0.35} stroke="#58B982" strokeWidth={service ? px(4) : 4} />}
       </g>
     );
   });
@@ -272,17 +314,19 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
         role={editable ? undefined : 'button'}
         aria-label={`Table ${t.name}`}
       >
+        {/* A finger-sized touch zone around small tables (about 64 px on screen at least). */}
+        {service && <circle r={Math.max(Math.max(t.width, t.height) / 2 + 24, px(32))} fill="transparent" />}
         <g transform={`rotate(${t.rotation})`}>
           {l.halo && (
             <rect x={-t.width / 2 - 34} y={-t.height / 2 - 34} width={t.width + 68} height={t.height + 68} rx={t.shape === 'round' ? (t.width + 68) / 2 : 24} fill={l.halo} fillOpacity={0.28} className={l.pulse ? (l.level === 2 ? 'fx-pulse-fast' : 'animate-pulse') : undefined} />
           )}
           {chairPositions(t).map((c, i) => (
-            <rect key={i} x={c.x - 18} y={c.y - 16} width={36} height={32} rx={8} fill="#6b4f3a" fillOpacity={0.85} transform={`rotate(${c.angle} ${c.x} ${c.y})`} />
+            <rect key={i} x={c.x - 18} y={c.y - 16} width={36} height={32} rx={8} fill={service ? '#929A95' : '#6b4f3a'} fillOpacity={service ? 0.45 : 0.85} transform={`rotate(${c.angle} ${c.x} ${c.y})`} />
           ))}
           {t.shape === 'round' ? (
-            <ellipse rx={t.width / 2} ry={t.height / 2} fill={top} stroke={l.stroke} strokeWidth={4} />
+            <ellipse rx={t.width / 2} ry={t.height / 2} fill={top} stroke={l.stroke} strokeWidth={service ? Math.max(4, px(3)) : 4} />
           ) : (
-            <rect x={-t.width / 2} y={-t.height / 2} width={t.width} height={t.height} rx={8} fill={top} stroke={l.stroke} strokeWidth={4} />
+            <rect x={-t.width / 2} y={-t.height / 2} width={t.width} height={t.height} rx={8} fill={top} stroke={l.stroke} strokeWidth={service ? Math.max(4, px(3)) : 4} />
           )}
         </g>
         {l.focus && <circle r={Math.max(t.width, t.height) / 2 + 60} fill="none" stroke="#059669" strokeWidth={10} className="fx-focus" style={{ pointerEvents: 'none' }} />}
@@ -298,12 +342,13 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
               style={{ animationDelay: `${i * 0.55}s`, pointerEvents: 'none' }}
             />
           ))}
-        <text textAnchor="middle" dominantBaseline="central" fontSize={Math.min(26, Math.max(15, Math.min(t.width, t.height) / 2.8))} fontWeight={700} fill="#1f2937" stroke="#ffffff" strokeWidth={4} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
+        <g transform={turn ? `rotate(${-turn})` : undefined}>
+        <text textAnchor="middle" dominantBaseline="central" fontSize={service ? Math.max(px(22), Math.min(t.width, t.height) / 2.6) : Math.min(26, Math.max(15, Math.min(t.width, t.height) / 2.8))} fontWeight={800} fill="#252A27" stroke="#ffffff" strokeWidth={service ? px(4) : 4} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
           {t.name}
         </text>
         {/* One information line under the chairs, outlined so it reads on any floor. */}
         {l.lines?.[0] && (
-          <text textAnchor="middle" y={Math.max(t.width, t.height) / 2 + 56} fontSize={15} fontWeight={600} fill="#1f2937" stroke="#ffffff" strokeWidth={5} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
+          <text textAnchor="middle" y={Math.max(t.width, t.height) / 2 + (service ? Math.max(40, px(22)) : 56)} fontSize={service ? px(13) : 15} fontWeight={700} fill="#252A27" stroke="#ffffff" strokeWidth={service ? px(4) : 5} paintOrder="stroke" style={{ pointerEvents: 'none' }}>
             {l.lines[0]}
           </text>
         )}
@@ -311,11 +356,12 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
           const Icon = ICONS[l.icon];
           const color = l.level === 2 ? '#dc2626' : l.level === 1 ? '#ea580c' : l.stroke;
           // Outside the table's corner, so the table name always stays readable.
-          const bx = Math.max(t.width, t.height) / 2 + 16;
-          const by = -Math.max(t.width, t.height) / 2 - 16;
+          const bx = Math.max(t.width, t.height) / 2 + (service ? px(6) : 16);
+          const by = -Math.max(t.width, t.height) / 2 - (service ? px(6) : 16);
+          const z = service ? Math.max(1, px(16) / 19) : 1;
           return (
             // The CSS pop animation sets `transform`: it lives on an inner group so the position stays.
-            <g key={`${l.icon}-${l.level ?? 0}`} transform={`translate(${bx} ${by})`} style={{ pointerEvents: 'none' }}>
+            <g key={`${l.icon}-${l.level ?? 0}`} transform={`translate(${bx} ${by}) scale(${z})`} style={{ pointerEvents: 'none' }}>
               <g className="fx-pop">
               <circle r={19} fill={color} stroke="#fff" strokeWidth={4} className={l.level === 2 ? 'fx-pulse-fast' : undefined} />
               <Icon x={-10.5} y={-10.5} width={21} height={21} color="#fff" strokeWidth={2.4} />
@@ -329,6 +375,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
             </g>
           );
         })()}
+        </g>
         {isSel && <rect x={-t.width / 2 - 8} y={-t.height / 2 - 8} width={t.width + 16} height={t.height + 16} fill="none" stroke="#059669" strokeWidth={3} strokeDasharray="8 6" transform={`rotate(${t.rotation})`} />}
       </g>
     );
@@ -359,6 +406,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
 
   return (
     <div
+      ref={boxRef}
       className={`relative ${className ?? ''}`}
       onDragOver={(e) => {
         if (!onDropItem || !accepts(e)) return;
@@ -388,7 +436,7 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
       <svg
         ref={svgRef}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-        className="w-full h-full touch-none select-none bg-stone-100 rounded-xl"
+        className={`w-full h-full touch-none select-none rounded-xl ${service ? 'bg-[#F7F7F5] absolute inset-0' : 'bg-stone-100'}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -407,14 +455,16 @@ export const FloorCanvas2D: React.FC<Props> = ({ geometry, tables, elements, ass
             </pattern>
           )}
         </defs>
+        <g transform={turn ? `rotate(${turn})` : undefined}>
         <rect x={0} y={0} width={geometry.widthCm} height={geometry.depthCm} fill={floorFill} />
         {bgUrl && bgSize && <image href={bgUrl} x={geometry.backgroundX} y={geometry.backgroundY} width={bgSize.width * geometry.backgroundScale} height={bgSize.height * geometry.backgroundScale} opacity={geometry.backgroundOpacity} style={{ pointerEvents: 'none' }} />}
         {editable && <rect x={0} y={0} width={geometry.widthCm} height={geometry.depthCm} fill="url(#grid-50)" style={{ pointerEvents: 'none' }} />}
-        <rect x={-8} y={-8} width={geometry.widthCm + 16} height={geometry.depthCm + 16} fill="none" stroke={shade(geometry.wallColor)} strokeWidth={16} />
+        <rect x={-8} y={-8} width={geometry.widthCm + 16} height={geometry.depthCm + 16} fill="none" stroke={service ? '#C9CDC6' : shade(geometry.wallColor)} strokeWidth={16} />
         {elementShapes.filter((_, i) => elements[i].kind === 'zone')}
         {elementShapes.filter((_, i) => elements[i].kind !== 'zone')}
         {routes}
         {tableShapes}
+        </g>
       </svg>
       <div className={`absolute right-2 bottom-2 flex flex-col gap-1 ${fixed ? 'hidden' : ''}`}>
         <button type="button" onClick={() => zoom(1 / 1.25)} className="w-9 h-9 rounded-lg bg-white/90 shadow border border-gray-200 flex items-center justify-center" aria-label="Zoomer">

@@ -9,6 +9,7 @@ import { FloorCanvas2D, type TableLook } from './floor/FloorCanvas2D';
 import { TableOrderOverlay } from './caisse/TableOrderOverlay';
 import { COUNTER_REQUEST_KEY, CounterChoice, counterElementsOf } from './caisse/CounterChoice';
 import { VisitPanel } from './VisitPanel';
+import { TableCard } from './floor/TableCards';
 import { Btn, Card, cx, elapsed, Empty, ErrorNote, Field, inputCls, Loading, Modal, Money, PageHeader, time, useAction, useLoader, useNow } from './ui';
 
 // Plan de salle en service (cahier des charges §6.2): each table shows its state at a glance, in 2D
@@ -328,32 +329,11 @@ export const FloorPage: React.FC = () => {
               )}
             </div>
             {area && isPhone && (
-              <div className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-2">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-2.5">
                 {tables.length === 0 && <Empty>Aucune table dans cet espace.</Empty>}
                 {tables.map((t) => {
-                  const st = tableState(t);
                   const tl = look(t);
-                  const TileIcon = tl.icon ? TILE_ICONS[tl.icon] : null;
-                  const due = t.visit && t.accessible && t.billTotalMil > 0 ? t.billTotalMil - t.billPaidMil : 0;
-                  return (
-                    <button key={t.id} onClick={() => onTable(t)} className={cx('relative min-h-[88px] rounded-2xl border-2 p-2.5 text-left flex flex-col justify-between', STYLE[st].cls, tl.level === 2 && 'ring-4 ring-red-500/60', tl.fx && 'tile-flash', tl.focus && 'ring-4 ring-emerald-500', tl.dim && st !== 'locked' && 'opacity-40')}>
-                      <span className="flex items-start justify-between gap-1">
-                        <span className="text-xl font-extrabold leading-none">{t.name}</span>
-                        {TileIcon && (
-                          <span className={cx('w-7 h-7 rounded-full flex items-center justify-center text-white shrink-0', tl.level === 2 ? 'bg-red-600' : tl.level === 1 ? 'bg-orange-600' : 'bg-gray-900')} aria-hidden>
-                            <TileIcon size={15} />
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-[11px] font-semibold leading-tight">{tl.lines?.[0] && tl.icon ? tl.lines[0] : STYLE[st].label}{tl.badge && tl.icon ? ` · ${tl.badge}` : ''}</span>
-                      {t.visit && t.accessible && (
-                        <span className="text-xs tabular-nums">
-                          {t.visit.covers ? `${t.visit.covers} p. · ` : ''}
-                          {due > 0 ? `${(due / 1000).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT` : elapsed(t.visit.openedAt, Date.now())}
-                        </span>
-                      )}
-                    </button>
-                  );
+                  return <TableCard key={t.id} table={t} look={tl} now={now} showWaiter={hasPermission('tables:all')} dim={tl.dim && t.accessible} onTap={() => onTable(t)} />;
                 })}
               </div>
             )}
@@ -366,9 +346,9 @@ export const FloorPage: React.FC = () => {
                 ) : (
                   <FloorCanvas2D flat className="h-[62vh] min-h-[360px]" geometry={area.geometry} tables={tables} elements={elements} assets={assets.data ?? []} look={look} onTable={onTableId} onElement={onElement} isElementActive={(el) => Boolean(onElement) && counterIds.has(el.id)} />
                 )}
-                <div className="absolute left-2 top-2 flex rounded-lg bg-white/90 shadow border border-gray-200 overflow-hidden text-xs font-semibold">
+                <div className="absolute left-2 top-2 flex rounded-2xl bg-white/95 shadow border border-gray-200 p-1 gap-1 text-sm font-bold" role="tablist" aria-label="Vue du plan">
                   {(['2d', '3d'] as const).map((v) => (
-                    <button key={v} onClick={() => setView(v)} className={cx('px-3 py-2', view === v ? 'bg-emerald-600 text-white' : 'text-gray-700')}>
+                    <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)} className={cx('min-w-[52px] min-h-[44px] px-3 rounded-xl', view === v ? 'bg-[#252A27] text-white' : 'text-gray-700')}>
                       {v.toUpperCase()}
                     </button>
                   ))}
