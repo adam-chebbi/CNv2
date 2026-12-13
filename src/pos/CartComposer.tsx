@@ -237,7 +237,7 @@ export const ProductGrid: React.FC<{
         ref={searchRef}
         type="search"
         aria-label="Rechercher un produit"
-        className={cx(inputCls, fill ? 'pl-10 pr-11 min-h-[48px] text-base' : 'pl-9')}
+        className={cx(inputCls, fill ? cx('pl-9 @[380px]:pl-10 min-h-[48px] text-base placeholder:text-sm @[380px]:placeholder:text-base', query ? 'pr-11' : 'pr-1') : 'pl-9')}
         placeholder={fill ? 'Rechercher' : 'Rechercher un produit…'}
         title={searchRef ? 'Rechercher un produit (F2)' : undefined}
         value={query}
@@ -263,14 +263,14 @@ export const ProductGrid: React.FC<{
   );
 
   const photo = (a: PricedArticle, off: boolean, cls: string) => (
-    <span className={cx('block w-full shrink-0 overflow-hidden', cls)} style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
+    <span className={cx('relative block w-full overflow-hidden', cls)} style={a.imageUrl ? undefined : { background: toneOf(a.category) }}>
       {a.imageUrl ? (
-        <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('w-full h-full object-cover', off && 'grayscale opacity-60')} />
+        <img src={a.imageUrl} alt="" loading="lazy" decoding="async" className={cx('absolute inset-0 w-full h-full object-cover', off && 'grayscale opacity-60')} />
       ) : (
         (() => {
           const FamilyIcon = familyIcon(a.name, a.category);
           return (
-            <span className="w-full h-full flex items-center justify-center text-gray-700/60" title={initials(a.name)}>
+            <span className="absolute inset-0 flex items-center justify-center text-gray-700/60" title={initials(a.name)}>
               <FamilyIcon size={30} />
             </span>
           );
@@ -289,7 +289,7 @@ export const ProductGrid: React.FC<{
       <div
         key={a.id}
         className={cx(
-          'relative rounded-xl border overflow-hidden flex flex-col transition',
+          '@container/card relative rounded-xl border overflow-hidden flex flex-col transition',
           off ? 'border-gray-100 bg-gray-50 text-gray-400' : inTicket ? 'border-emerald-500 ring-1 ring-emerald-500 bg-white' : 'border-gray-200 bg-white hover:border-emerald-400'
         )}
       >
@@ -303,13 +303,22 @@ export const ProductGrid: React.FC<{
           }}
           disabled={off && !onLongPress}
           aria-label={`${a.name}${off ? ' — épuisé' : ''}${sizeChips ? ` — ${a.variants[0].label} par défaut` : ''}`}
-          className={cx('relative text-left flex flex-col flex-1 active:scale-[0.98] transition', off && 'cursor-not-allowed', fill ? 'min-h-[104px] sm:min-h-[128px]' : 'min-h-[84px] p-3')}
+          className={cx('relative text-left flex flex-col flex-1 active:scale-[0.98] transition', off && 'cursor-not-allowed', !fill && 'min-h-[84px] p-3')}
         >
-          {fill && photo(a, off, sizeChips ? 'h-14 sm:h-16' : 'h-14 sm:h-[72px] lg:h-20')}
-          <span className={cx('flex flex-col flex-1', fill && 'px-2.5 py-2')}>
-            <span className="block text-sm font-semibold leading-tight line-clamp-2 pr-6">{a.name}</span>
-            <span className={cx('block mt-auto pt-1', off ? 'text-xs font-semibold' : 'text-sm font-bold text-emerald-700')}>{off ? 'Épuisé' : <Money mil={a.unitPriceMil} />}</span>
-          </span>
+          {/* The whole picture (4:3); when the row is taller than this card, the picture takes the
+              extra height, never a blank gap between the name and the price. */}
+          {fill && photo(a, off, 'aspect-[4/3] grow shrink-0')}
+          {fill && sizeChips ? (
+            <span className="flex flex-col @[150px]/card:flex-row @[150px]/card:items-start gap-0.5 @[150px]/card:gap-2 px-2.5 py-2">
+              <span className="flex-1 min-w-0 text-sm font-semibold leading-tight line-clamp-2">{a.name}</span>
+              <span className="shrink-0 text-sm font-bold text-emerald-700 tabular-nums"><Money mil={a.unitPriceMil} /></span>
+            </span>
+          ) : (
+            <span className={cx('flex flex-col', fill ? 'px-2.5 py-2' : 'flex-1')}>
+              <span className="block text-sm font-semibold leading-tight line-clamp-2 pr-6">{a.name}</span>
+              <span className={cx('block pt-1', !fill && 'mt-auto', off ? 'text-xs font-semibold' : 'text-sm font-bold text-emerald-700')}>{off ? 'Épuisé' : <Money mil={a.unitPriceMil} />}</span>
+            </span>
+          )}
           {inTicket > 0 && (
             <span className="absolute top-2 right-2 min-w-[26px] h-[26px] px-1.5 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shadow" aria-label={`${inTicket} dans le ticket`}>
               {inTicket}
@@ -324,7 +333,7 @@ export const ProductGrid: React.FC<{
                 onClick={() => chooseVariant(a, v.id)}
                 title={`${a.name} — ${v.label}`}
                 className={cx(
-                  'min-h-[44px] min-w-0 px-1 rounded-lg border text-[13px] font-bold leading-tight break-words active:scale-[0.97] transition',
+                  'min-h-[44px] min-w-0 px-0.5 rounded-lg border text-[12px] @[150px]/card:text-[13px] font-bold leading-tight active:scale-[0.97] transition',
                   i === 0 ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-gray-200 bg-gray-50 text-gray-800 hover:border-emerald-400',
                   a.variants.length % 2 === 1 && i === a.variants.length - 1 && 'col-span-2'
                 )}
@@ -347,8 +356,8 @@ export const ProductGrid: React.FC<{
           !fill
             ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4'
             : rush
-              ? 'grid-cols-[repeat(auto-fill,minmax(148px,1fr))] @[640px]:grid-cols-[repeat(auto-fill,minmax(164px,1fr))]'
-              : 'grid-cols-[repeat(auto-fill,minmax(104px,1fr))] @[480px]:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]'
+              ? 'grid-cols-[repeat(auto-fill,minmax(min(148px,100%),1fr))] @[640px]:grid-cols-[repeat(auto-fill,minmax(164px,1fr))]'
+              : 'grid-cols-[repeat(auto-fill,minmax(min(104px,100%),1fr))] @[480px]:grid-cols-[repeat(auto-fill,minmax(128px,1fr))]'
         )}
       >
         {visible.map(card)}
@@ -393,7 +402,7 @@ export const ProductGrid: React.FC<{
       label: 'Catégories',
       icon: LayoutGrid,
       render: () => (
-        <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(132px,1fr))] @[560px]:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
+        <div className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(min(132px,100%),1fr))] @[560px]:grid-cols-[repeat(auto-fill,minmax(160px,1fr))]">
           {[...(favs.length > 0 ? ['__fav'] : []), '', ...categories].map((c) => {
             const sample = c === '__fav' ? catalog.articles.find((a) => a.id === favs[0]) : catalog.articles.find((a) => (!c || a.category === c) && a.imageUrl) ?? catalog.articles.find((a) => !c || a.category === c);
             const on = category === c;
@@ -439,7 +448,7 @@ export const ProductGrid: React.FC<{
               aria-selected={on}
               onClick={() => setTab(t.id)}
               className={cx(
-                'relative min-h-[48px] min-w-0 px-1 rounded-xl flex flex-col @[520px]:flex-row items-center justify-center gap-0.5 @[520px]:gap-2 text-[11px] @[520px]:text-sm font-semibold transition',
+                'relative min-h-[48px] min-w-0 px-1 rounded-xl flex flex-col @[520px]:flex-row items-center justify-center gap-0.5 @[520px]:gap-2 text-[10px] @[150px]:text-[11px] @[520px]:text-sm font-semibold transition',
                 on ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
               )}
             >
