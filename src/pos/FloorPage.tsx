@@ -251,6 +251,9 @@ export const FloorPage: React.FC = () => {
     if (!areaId && floor.data?.areas[0]) setAreaId(floor.data.areas[0].id);
   }, [floor.data, areaId]);
 
+  // Every hook stays above the loading return (React needs the same hooks on every render).
+  const [counterAsk, setCounterAsk] = useState(false);
+
   if (floor.loading) return <Loading />;
   const data = floor.data;
   const tables = data?.tables.filter((t) => t.areaId === areaId) ?? [];
@@ -271,7 +274,6 @@ export const FloorPage: React.FC = () => {
     if (t) onTable(t);
   };
   // The comptoir drawn on the plan opens the counter sale of the Caisse (people who sell only).
-  const [counterAsk, setCounterAsk] = useState(false);
   const counterIds = new Set(counterElementsOf(elements).map((e) => e.id));
   const onElement = hasPermission('pos:sell') ? (el: { id: string }) => counterIds.has(el.id) && setCounterAsk(true) : undefined;
   const openCounter = (t: 'dine_in' | 'takeaway') => {
